@@ -75,9 +75,24 @@ function hashString(value: string): number {
   return h >>> 0
 }
 
-function toQuestion(q: ExtraQuestion, rand: () => number): Question {
-  const options = shuffle([q.answer, ...q.wrong.slice(0, OPTION_COUNT - 1)], rand)
-  return { id: q.id, category: q.category, text: q.text, options, correct: options.indexOf(q.answer) }
+function toQuestion(q: ExtraQuestion, correct: number, rand: () => number): Question {
+  const options = shuffle(q.wrong.slice(0, OPTION_COUNT - 1), rand)
+  options.splice(correct, 0, q.answer)
+  return { id: q.id, category: q.category, text: q.text, options, correct }
+}
+
+/**
+ * Places the right answers so that every slot (A to D) holds it equally often, give or take one, in a random
+ * order. Shuffling each question on its own lets one letter come out well ahead, which rewards guessing it.
+ */
+function toQuestions(questions: ExtraQuestion[], rand: () => number): Question[] {
+  // The slots are shuffled first so the leftovers of an uneven count don't always go to the same letters.
+  const slots = shuffle([...Array(OPTION_COUNT).keys()], rand)
+  const positions = shuffle(
+    questions.map((_, i) => slots[i % OPTION_COUNT]),
+    rand,
+  )
+  return questions.map((q, i) => toQuestion(q, positions[i], rand))
 }
 
 /** Only questions with a full set of options can be asked. */
@@ -111,7 +126,7 @@ export function dealSeeded(
   const rand = mulberry32(seed)
   const deck: Question[] = []
   while (deck.length < MIN_DECK_LENGTH) {
-    const pass = shuffle(pool, rand).map((q) => toQuestion(q, rand))
+    const pass = toQuestions(shuffle(pool, rand), rand)
     // avoid the same question twice in a row where one pass ends and the next begins
     if (deck.length > 0 && pass.length > 1 && pass[0].text === deck[deck.length - 1].text) {
       ;[pass[0], pass[pass.length - 1]] = [pass[pass.length - 1], pass[0]]
@@ -126,7 +141,7 @@ export function dealOnce(seed: number, options: DealOptions, extra: ExtraQuestio
   const pool = poolFor(options, extra)
   const rand = mulberry32(seed)
   const ordered = [...pool].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  return shuffle(ordered, rand).map((q) => toQuestion(q, rand))
+  return toQuestions(shuffle(ordered, rand), rand)
 }
 
 /**
@@ -136,5 +151,5 @@ export function dealOnce(seed: number, options: DealOptions, extra: ExtraQuestio
 export function dealDaily(day: string, extra: ExtraQuestion[]): Question[] {
   const rand = mulberry32(hashString(day))
   const ordered = [...playable(extra)].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  return shuffle(ordered, rand).map((q) => toQuestion(q, rand))
+  return toQuestions(shuffle(ordered, rand), rand)
 }
