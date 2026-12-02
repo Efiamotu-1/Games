@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { MultiplayerGameProps } from '../registry'
 import type { Player } from '../../shared/types'
 import { leaveRoom } from '../../shared/roomApi'
-import { pickPenalty, pickPrompt, type PromptKind } from './prompts'
+import { pickPenalty, pickPrompt, promptsLeft, type PromptKind } from './prompts'
 import { endTruthOrDareGame, endTurn, rematchTruthOrDare, updateTurn } from './todApi'
 import {
   EMPTY_STATS,
@@ -25,7 +25,6 @@ export default function MultiplayerTruthOrDare({ room, selfId, onExit }: Multipl
   }
 
   const order = payload.order.length > 0 ? payload.order : room.players.map((p) => p.id)
-  const totalTurns = order.length * mode.turnsEach
   const turn = room.roundNumber
   const activeId = order[(turn - 1) % order.length]
   const active = room.players.find((p) => p.id === activeId) ?? null
@@ -38,7 +37,6 @@ export default function MultiplayerTruthOrDare({ room, selfId, onExit }: Multipl
       players={room.players}
       payload={payload}
       turn={turn}
-      totalTurns={totalTurns}
       active={active}
       isMyTurn={isMyTurn}
       isHost={isHost}
@@ -55,7 +53,6 @@ function TurnScreen({
   players,
   payload,
   turn,
-  totalTurns,
   active,
   isMyTurn,
   isHost,
@@ -68,7 +65,6 @@ function TurnScreen({
   players: Player[]
   payload: TodPayload
   turn: number
-  totalTurns: number
   active: Player | null
   isMyTurn: boolean
   isHost: boolean
@@ -79,7 +75,9 @@ function TurnScreen({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const isLastTurn = turn >= totalTurns
+  const left = promptsLeft(level, payload.seen)
+  // The game ends once every prompt at this level has been used.
+  const isLastTurn = left.total === 0
   const activeStats: PlayerStats = (active && payload.stats[active.id]) || EMPTY_STATS
   const skipsLeft = Math.max(0, maxSkips - activeStats.skips)
   const truthLocked = activeStats.truthStreak >= MAX_TRUTH_STREAK
@@ -107,7 +105,10 @@ function TurnScreen({
   function choose(requested: PromptKind | 'random') {
     if (!active) return
     let kind: PromptKind = requested === 'random' ? (Math.random() < 0.5 ? 'truth' : 'dare') : requested
-    if (kind === 'truth' && truthLocked) kind = 'dare'
+    if (kind === 'truth' && truthLocked && left.dare > 0) kind = 'dare'
+    // Never repeat a prompt while the other kind still has fresh ones.
+    if (kind === 'truth' && left.truth === 0) kind = 'dare'
+    if (kind === 'dare' && left.dare === 0) kind = 'truth'
     const prompt = pickPrompt(kind, level, payload.seen)
     const stats: PlayerStats = {
       ...activeStats,
@@ -121,7 +122,7 @@ function TurnScreen({
         phase: 'prompt',
         kind,
         prompt,
-        seen: [...payload.seen, prompt].slice(-60),
+        seen: [...payload.seen, prompt],
         stats: { ...payload.stats, [active.id]: stats },
       }),
     )
@@ -135,7 +136,7 @@ function TurnScreen({
         ...payload,
         phase: 'penalty',
         prompt: penalty,
-        seen: [...payload.seen, penalty].slice(-60),
+        seen: [...payload.seen, penalty],
         stats: { ...payload.stats, [active.id]: { ...activeStats, skips: activeStats.skips + 1 } },
       }),
     )
@@ -157,7 +158,7 @@ function TurnScreen({
       <header className="w-full max-w-2xl flex items-center justify-between mb-6">
         <p className="text-sm font-semibold tracking-tight">Truth or Dare</p>
         <p className="text-xs text-neutral-500">
-          Turn {turn} of {totalTurns}
+          Turn {turn} · {left.total} prompt{left.total === 1 ? '' : 's'} left
         </p>
         <button
           onClick={() => {
@@ -198,14 +199,14 @@ function TurnScreen({
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       onClick={() => choose('truth')}
-                      disabled={busy || truthLocked}
+                      disabled={busy || (truthLocked && left.dare > 0) || left.truth === 0}
                       className="rounded-2xl bg-sky-500/90 py-5 text-lg font-semibold text-white hover:bg-sky-400 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       Truth
                     </button>
                     <button
                       onClick={() => choose('dare')}
-                      disabled={busy}
+                      disabled={busy || left.dare === 0}
                       className="rounded-2xl bg-rose-500/90 py-5 text-lg font-semibold text-white hover:bg-rose-400 disabled:opacity-40"
                     >
                       Dare
@@ -218,7 +219,7 @@ function TurnScreen({
                   >
                     🎲 Surprise me
                   </button>
-                  {truthLocked && (
+                  {truthLocked && left.dare > 0 && (
                     <p className="text-xs text-amber-300/80">
                       That's {MAX_TRUTH_STREAK} truths in a row. Time for a dare!
                     </p>
@@ -253,7 +254,7 @@ function TurnScreen({
                     disabled={busy}
                     className="flex-1 rounded-2xl bg-violet-500 py-3 font-semibold text-white hover:bg-violet-400 disabled:opacity-50"
                   >
-                    {isLastTurn ? 'Done — finish game' : 'Done ✓'}
+                    {isLastTurn ? 'Done — that was the last prompt' : 'Done ✓'}
                   </button>
                   {phase === 'prompt' && skipsLeft > 0 && (
                     <button

@@ -1,6 +1,6 @@
 import type { ModePickerProps } from '../registry'
 import { LEVELS } from './prompts'
-import { SKIP_OPTIONS, TURNS_EACH_OPTIONS, toTodMode, type TodMode } from './types'
+import { SKIP_OPTIONS, toTodMode, type TodMode } from './types'
 
 export default function TruthOrDareModePicker({ mode, onChange, disabled }: ModePickerProps) {
   const current = toTodMode(mode)
@@ -23,16 +23,7 @@ export default function TruthOrDareModePicker({ mode, onChange, disabled }: Mode
         <p className="text-xs text-neutral-500">{level.description}</p>
       </Section>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Section label="Turns each">
-          <div className="grid grid-cols-4 gap-2">
-            {TURNS_EACH_OPTIONS.map((n) => (
-              <Choice key={n} active={current.turnsEach === n} disabled={disabled} onClick={() => update({ turnsEach: n })}>
-                {n}
-              </Choice>
-            ))}
-          </div>
-        </Section>
+      <div className="grid gap-5">
         <Section label="Passes allowed">
           <div className="grid grid-cols-4 gap-2">
             {SKIP_OPTIONS.map((n) => (
@@ -44,7 +35,7 @@ export default function TruthOrDareModePicker({ mode, onChange, disabled }: Mode
         </Section>
       </div>
       <p className="text-xs text-neutral-500">
-        Passing on a prompt means doing a forfeit instead. Agree on off-limits topics before you start.
+        There are no rounds: everyone keeps taking turns until every prompt at this level has been used. The host can end the game any time. Passing on a prompt means doing a forfeit instead. Agree on off-limits topics before you start.
       </p>
     </div>
   )

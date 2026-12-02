@@ -132,6 +132,14 @@ function pickFrom(pool: string[], seen: string[]): string {
   return source[Math.floor(Math.random() * source.length)]
 }
 
+/** How many prompts of each kind are still unused at this level. The game ends when both reach zero. */
+export function promptsLeft(level: Level, seen: string[]): { truth: number; dare: number; total: number } {
+  const left = (kind: PromptKind) => BANK[kind][level].filter((p) => !seen.includes(p)).length
+  const truth = left('truth')
+  const dare = left('dare')
+  return { truth, dare, total: truth + dare }
+}
+
 export function pickPrompt(kind: PromptKind, level: Level, seen: string[]): string {
   return pickFrom(BANK[kind][level], seen)
 }
