@@ -7,6 +7,7 @@ import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { ShowChat } from '../../arcade/chatSlot'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
 import RunPlayer, { type RunResult } from './RunPlayer'
+import { useRoomQuestions } from './roomQuestionsApi'
 import { dealOnce, dealSeeded, type ExtraQuestion } from './questions'
 import { useBatch } from './generatedApi'
 import { advanceRapidRound, finishRapidGame, publishLiveScore, resetRapidForRematch, submitRunSummary } from './rapidApi'
@@ -116,7 +117,9 @@ function rankPlayers(players: RoomPlayer[], progress: RapidProgress[], carry: To
 /** Waits for the room's pinned AI-generated questions (if any) before the round begins. */
 function RoundGate(props: RoundScreenProps) {
   const batch = useBatch(props.payload.batch)
-  if (!props.payload.batch) {
+  const bank = useRoomQuestions(props.payload.bank)
+  const source = props.payload.bank ? bank : batch
+  if (!props.payload.batch && !props.payload.bank) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
         <p className="text-neutral-300">This game has no questions. Ask the host to start a new one.</p>
@@ -129,19 +132,19 @@ function RoundGate(props: RoundScreenProps) {
       </div>
     )
   }
-  if (batch.status === 'loading') {
+  if (source.status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
-        <p className="text-neutral-400 animate-pulse">Loading today&apos;s questions…</p>
+        <p className="text-neutral-400 animate-pulse">Loading the questions…</p>
       </div>
     )
   }
-  if (batch.status === 'error') {
+  if (source.status === 'error') {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <p className="text-neutral-300">Couldn&apos;t load today&apos;s questions.</p>
+        <p className="text-neutral-300">Couldn&apos;t load the questions.</p>
         <button
-          onClick={batch.retry}
+          onClick={source.retry}
           className="rounded-xl bg-violet-500 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-400"
         >
           Try again
@@ -149,7 +152,7 @@ function RoundGate(props: RoundScreenProps) {
       </div>
     )
   }
-  return <RoundScreen {...props} extra={batch.questions} />
+  return <RoundScreen {...props} extra={source.questions} />
 }
 
 interface RoundScreenProps {
@@ -265,7 +268,7 @@ function RoundScreen({
       try {
         if (isElimination) {
           const nextEliminated = [...room.eliminatedIds, ranked[ranked.length - 1].id]
-          const won = await advanceRapidRound(room.code, room.roundNumber, nextEliminated, newRapidPayload(undefined, payload.batch, payload.game ?? payload.seed))
+          const won = await advanceRapidRound(room.code, room.roundNumber, nextEliminated, newRapidPayload(undefined, payload.batch, payload.game ?? payload.seed, payload.bank))
           if (!won || survivors.length - 1 > 1) return
           await saveStandings(
             [ranked[0], ...[...nextEliminated].reverse().map((id) => room.players.find((p) => p.id === id))].filter(
@@ -274,16 +277,16 @@ function RoundScreen({
           )
           await finishTournament(room.code)
         } else if (isLastRound) {
-          const won = await finishRapidGame(room.code, room.roundNumber, { seed: payload.seed, totals: nextTotals, batch: payload.batch })
+          const won = await finishRapidGame(room.code, room.roundNumber, { seed: payload.seed, totals: nextTotals, batch: payload.batch, bank: payload.bank })
           if (won) await saveStandings(ranked)
         } else {
-          await advanceRapidRound(room.code, room.roundNumber, room.eliminatedIds, newRapidPayload(nextTotals, payload.batch, payload.game ?? payload.seed))
+          await advanceRapidRound(room.code, room.roundNumber, room.eliminatedIds, newRapidPayload(nextTotals, payload.batch, payload.game ?? payload.seed, payload.bank))
         }
       } catch {
         advancing.current = false
       }
     })()
-  }, [ended, allSubmitted, survivors, progress, carry, isElimination, isLastRound, payload.seed, payload.game, payload.batch, room.code, room.eliminatedIds, room.players, room.roundNumber, room.gameId, room.mode])
+  }, [ended, allSubmitted, survivors, progress, carry, isElimination, isLastRound, payload.seed, payload.game, payload.batch, payload.bank, room.code, room.eliminatedIds, room.players, room.roundNumber, room.gameId, room.mode])
 
   const header = (
     <header className="w-full max-w-2xl flex items-center justify-between gap-3 mb-5 sm:mb-8 flex-wrap">

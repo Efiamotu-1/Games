@@ -76,6 +76,8 @@ export interface RapidPayload {
   totals?: Record<string, number>
   /** Set when today's AI-generated questions are part of the pool: which day, up to when, and how many. */
   batch?: BatchRef
+  /** Set instead of `batch` when the host drew the game's questions from the multiplayer question bank. */
+  bank?: string[]
 }
 
 /** Pins the exact set of generated questions, so late arrivals can't change a room's deck. */
@@ -89,13 +91,19 @@ export function isRapidPayload(value: unknown): value is RapidPayload {
   return !!value && typeof value === 'object' && typeof (value as RapidPayload).seed === 'number'
 }
 
-export const newRapidPayload = (totals?: Record<string, number>, batch?: BatchRef, game?: number): RapidPayload => {
+export const newRapidPayload = (
+  totals?: Record<string, number>,
+  batch?: BatchRef,
+  game?: number,
+  bank?: string[],
+): RapidPayload => {
   const seed = Math.floor(Math.random() * 2 ** 32)
   return {
     seed,
     game: game ?? seed,
     ...(totals ? { totals } : {}),
     ...(batch ? { batch } : {}),
+    ...(bank ? { bank } : {}),
   }
 }
 

@@ -1,6 +1,7 @@
 import { supabase } from '../../shared/supabase'
 import { START_COUNTDOWN_SECONDS } from '../../shared/roomApi'
 import { fetchLatestBatch } from './generatedApi'
+import { pickRoomQuestionIds } from './roomQuestionsApi'
 import type { RapidPayload, RunSummary } from './types'
 
 function futureStartTime(): string {
@@ -8,10 +9,17 @@ function futureStartTime(): string {
 }
 
 export async function startRapidRun(code: string, payload: RapidPayload): Promise<void> {
-  // Every game plays the latest complete set of generated questions, pinned so all devices load the same one.
-  const batch = payload.batch ?? (await fetchLatestBatch().catch(() => null))
-  if (!batch) throw new Error("Today's trivia isn't ready yet. Try again in a little while.")
-  payload = { ...payload, batch }
+  // Games draw from the large multiplayer question bank when it has enough; otherwise they play the latest
+  // complete daily set. Either way the choice is pinned in the room so all devices load the same questions.
+  if (!payload.batch && !payload.bank) {
+    const bank = await pickRoomQuestionIds(code)
+    if (bank) payload = { ...payload, bank }
+  }
+  if (!payload.bank) {
+    const batch = payload.batch ?? (await fetchLatestBatch().catch(() => null))
+    if (!batch) throw new Error("Today's trivia isn't ready yet. Try again in a little while.")
+    payload = { ...payload, batch }
+  }
   const { error } = await supabase
     .from('rooms')
     .update({
