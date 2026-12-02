@@ -65,11 +65,18 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends }: HomeScreen
                     Coming soon
                   </span>
                 )}
+                {game.available && game.desktopOnly && (
+                  <span
+                    title="Played with a mouse and keyboard, so it isn't playable on a phone"
+                    className="text-[10px] uppercase tracking-wide text-neutral-400 border border-neutral-700 rounded-full px-2 py-0.5"
+                  >
+                    Keyboard &amp; mouse
+                  </span>
+                )}
               </div>
               <p className="text-sm text-neutral-400 mb-3">{game.tagline}</p>
               <p className="text-xs text-neutral-500 mb-4">
-                {game.playersLabel ??
-                  (game.minPlayers <= 1 ? 'Any number of players' : `${game.minPlayers}+ players`)}
+                {game.minPlayers <= 1 ? 'Any number of players' : `${game.minPlayers}+ players`}
               </p>
 
               {game.available && (

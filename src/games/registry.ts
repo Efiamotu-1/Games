@@ -54,11 +54,11 @@ export interface GameDefinition {
   tagline: string
   minPlayers: number
   maxPlayers: number
-  /** Text for the player count on the home screen. Defaults to one derived from minPlayers. */
-  playersLabel?: string
   available: boolean
   /** Hidden games are not listed and cannot be opened by URL. */
   hidden?: boolean
+  /** Needs a mouse and keyboard, so phones and tablets are shown an explanation instead of the game. */
+  desktopOnly?: boolean
   supportsSolo: boolean
   /** Text for the solo button on the home screen. Defaults to "Practice Solo". */
   soloLabel?: string
@@ -139,10 +139,10 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'anomaly-watch',
     name: 'Anomaly Watch',
+    desktopOnly: true,
     tagline: 'Memorise a foggy 3D parking lot, then tag everything that changes after the signal cuts out.',
     minPlayers: 2,
     maxPlayers: 8,
-    playersLabel: '1–8 players',
     available: true,
     supportsSolo: true,
     soloComponent: AnomalyWatchSolo,
@@ -155,10 +155,10 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'red-light-bodycam',
     name: 'Red Light, Bodycam',
+    desktopOnly: true,
     tagline: 'Sprint down a foggy alley to the exit, but freeze the instant the spotlight snaps on.',
     minPlayers: 2,
     maxPlayers: 8,
-    playersLabel: '1–8 players',
     available: true,
     supportsSolo: true,
     soloComponent: RedLightSolo,
@@ -174,7 +174,6 @@ export const GAMES: GameDefinition[] = [
     tagline: 'Watch a seven-second incident through your bodycam, then answer the detectives before the feed gives out.',
     minPlayers: 2,
     maxPlayers: 8,
-    playersLabel: '1–8 players',
     available: true,
     supportsSolo: true,
     soloComponent: PhantomSolo,

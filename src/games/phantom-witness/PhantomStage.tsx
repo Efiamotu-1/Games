@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import BodycamHud from '../../shared/three/BodycamHud'
 import NightScene from '../../shared/three/NightScene'
 import { PhantomWorld } from './PhantomWorld'
@@ -37,7 +37,6 @@ const noop = () => {}
 /** The 3D scene and bodycam HUD. Solo and rooms both drive it. */
 export default function PhantomStage({ scene, incident, getT, phase, secondsLeft, round, score, streak, onExit, children }: StageProps) {
   const frozen = phase === 'interrogation'
-  const touchOnly = useMemo(() => window.matchMedia('(hover: none) and (pointer: coarse)').matches, [])
   const total = phase === 'waiting' ? 1 : PHASE_SECONDS[phase]
 
   return (
@@ -57,7 +56,7 @@ export default function PhantomStage({ scene, incident, getT, phase, secondsLeft
 
       {frozen && (
         <div aria-hidden className="pw-feed pointer-events-none absolute inset-0 z-10 overflow-hidden">
-          <p className="pw-jitter absolute inset-x-0 bottom-9 text-center font-mono text-xs font-bold tracking-[0.4em] text-white/70 uppercase">
+          <p className="pw-jitter absolute inset-x-0 bottom-9 hidden text-center font-mono text-xs font-bold tracking-[0.4em] text-white/70 uppercase sm:block">
             Feed frozen
           </p>
         </div>
@@ -67,33 +66,34 @@ export default function PhantomStage({ scene, incident, getT, phase, secondsLeft
         <BodycamHud
           onExit={onExit}
           status={
-            <div className="space-y-0.5 text-xs tracking-[0.2em] uppercase">
-              <p>
-                Round {round}/{ROUNDS}
-              </p>
-              <p className="tabular-nums">Score {score}</p>
-              {streak !== undefined && <p>Streak {streak}</p>}
-            </div>
+            // The question card shows the score itself, and this would sit faintly behind it.
+            frozen ? undefined : (
+              <div className="space-y-0.5 text-xs tracking-[0.2em] uppercase">
+                <p>
+                  Round {round}/{ROUNDS}
+                </p>
+                <p className="tabular-nums">Score {score}</p>
+                {streak !== undefined && <p>Streak {streak}</p>}
+              </div>
+            )
           }
         >
-          {phase !== 'waiting' && (
+          {phase !== 'waiting' && phase !== 'interrogation' && (
             <div className="absolute inset-x-0 top-24 flex flex-col items-center gap-1 px-4 text-center sm:top-8">
               <p
                 className={`text-sm font-bold tracking-[0.3em] uppercase ${
-                  phase === 'incident' ? 'text-red-400' : phase === 'interrogation' ? 'text-amber-300' : 'text-cyan-300'
+                  phase === 'incident' ? 'text-red-400' : 'text-cyan-300'
                 }`}
               >
                 {TITLES[phase]}
               </p>
-              {phase !== 'interrogation' && <p className="text-2xl font-bold tabular-nums">{Math.ceil(secondsLeft)}</p>}
-              {phase !== 'interrogation' && (
-                <div className="h-1 w-48 overflow-hidden rounded-full bg-white/15">
-                  <div
-                    className={`h-full ${phase === 'incident' ? 'bg-red-400' : 'bg-cyan-300'}`}
-                    style={{ width: `${Math.max(0, Math.min(1, secondsLeft / total)) * 100}%` }}
-                  />
-                </div>
-              )}
+              <p className="text-2xl font-bold tabular-nums">{Math.ceil(secondsLeft)}</p>
+              <div className="h-1 w-48 overflow-hidden rounded-full bg-white/15">
+                <div
+                  className={`h-full ${phase === 'incident' ? 'bg-red-400' : 'bg-cyan-300'}`}
+                  style={{ width: `${Math.max(0, Math.min(1, secondsLeft / total)) * 100}%` }}
+                />
+              </div>
               {phase === 'incident' && <p className="max-w-sm text-xs text-white/80">Watch closely. You will be questioned about it.</p>}
             </div>
           )}
@@ -105,11 +105,6 @@ export default function PhantomStage({ scene, incident, getT, phase, secondsLeft
                 <p className="mt-1 text-xs leading-relaxed text-white/80">{scene.blurb}</p>
               </div>
             </div>
-          )}
-          {touchOnly && phase === 'incident' && (
-            <p className="absolute inset-x-0 bottom-36 px-4 text-center text-xs tracking-[0.2em] text-white/80 uppercase">
-              Sound effects need a tap to start
-            </p>
           )}
         </BodycamHud>
       </div>

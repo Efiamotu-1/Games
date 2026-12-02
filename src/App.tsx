@@ -6,6 +6,8 @@ import { useRoom } from './shared/useRoom'
 import { useRouter } from './shared/router'
 import { getOrCreatePlayerId } from './shared/identity'
 import RoomChat from './arcade/RoomChat'
+import DesktopOnly from './arcade/DesktopOnly'
+import { isTouchOnly } from './shared/touch'
 
 export default function App() {
   const { route, navigate } = useRouter()
@@ -16,6 +18,7 @@ export default function App() {
 
   if (route.name === 'solo') {
     const game = GAMES.find((g) => g.id === route.gameId && !g.hidden)
+    if (game?.desktopOnly && isTouchOnly()) return <DesktopOnly name={game.name} onExit={goHome} />
     if (game?.soloComponent) {
       const SoloComponent = game.soloComponent
       return (
@@ -34,6 +37,7 @@ export default function App() {
       goHome()
       return null
     }
+    if (game.desktopOnly && isTouchOnly()) return <DesktopOnly name={game.name} onExit={goHome} />
     return (
       <LobbyScreen
         game={game}
@@ -68,6 +72,8 @@ function PlayScreen({ gameId, roomCode, onExit }: { gameId: string; roomCode: st
     onExit()
     return null
   }
+
+  if (game.desktopOnly && isTouchOnly()) return <DesktopOnly name={game.name} onExit={onExit} />
 
   if (!game.multiplayerComponent || !room) {
     return <LoadingScreen />
