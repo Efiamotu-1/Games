@@ -262,7 +262,7 @@ const STATE_STYLES: Record<Exclude<OptionState, 'idle'>, { box: string; cap: str
   dim: { box: 'border-neutral-900 opacity-30', cap: 'bg-neutral-800 text-neutral-600 border-neutral-800' },
 }
 
-function OptionKey({
+export function OptionKey({
   index,
   label,
   state,
@@ -307,7 +307,7 @@ function Streak({ streak }: { streak: number }) {
   )
 }
 
-function TimerRing({ msLeft, durationMs, secondsLeft }: { msLeft: number; durationMs: number; secondsLeft: number }) {
+export function TimerRing({ msLeft, durationMs, secondsLeft }: { msLeft: number; durationMs: number; secondsLeft: number }) {
   const pct = (msLeft / durationMs) * 100
   const low = secondsLeft <= Math.min(10, Math.ceil(durationMs / 4000))
   return (

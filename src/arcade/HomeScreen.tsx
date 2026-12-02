@@ -68,7 +68,8 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends }: HomeScreen
               </div>
               <p className="text-sm text-neutral-400 mb-3">{game.tagline}</p>
               <p className="text-xs text-neutral-500 mb-4">
-                {game.minPlayers <= 1 ? 'Any number of players' : `${game.minPlayers}+ players`}
+                {game.playersLabel ??
+                  (game.minPlayers <= 1 ? 'Any number of players' : `${game.minPlayers}+ players`)}
               </p>
 
               {game.available && (
@@ -76,17 +77,24 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends }: HomeScreen
                   {game.supportsSolo && (
                     <button
                       onClick={() => onPlaySolo(game.id)}
-                      className="flex-1 py-2 rounded-lg border border-neutral-700 hover:border-neutral-500 text-xs font-medium transition-colors"
+                      className={`flex-1 py-2 rounded-lg text-xs transition-colors ${
+                        // Solo is the primary action when there is no multiplayer mode.
+                        game.multiplayerComponent
+                          ? 'border border-neutral-700 hover:border-neutral-500 font-medium'
+                          : 'bg-violet-500 hover:bg-violet-400 text-white font-semibold'
+                      }`}
                     >
                       {game.soloLabel ?? 'Practice Solo'}
                     </button>
                   )}
-                  <button
-                    onClick={() => onPlayWithFriends(game.id)}
-                    className="flex-1 py-2 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-xs font-semibold transition-colors"
-                  >
-                    Play with Friends
-                  </button>
+                  {game.multiplayerComponent && (
+                    <button
+                      onClick={() => onPlayWithFriends(game.id)}
+                      className="flex-1 py-2 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-xs font-semibold transition-colors"
+                    >
+                      Play with Friends
+                    </button>
+                  )}
                 </div>
               )}
             </div>

@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import { lazy, type ComponentType } from 'react'
 import TypingWarsGame from './typing-wars/TypingWarsGame'
 import MultiplayerRace from './typing-wars/MultiplayerRace'
 import TypingWarsModePicker from './typing-wars/TypingWarsModePicker'
@@ -18,9 +18,23 @@ import MultiplayerTruthOrDare from './truth-or-dare/MultiplayerTruthOrDare'
 import TruthOrDareModePicker from './truth-or-dare/TruthOrDareModePicker'
 import { startTruthOrDare } from './truth-or-dare/todApi'
 import { DEFAULT_TOD_MODE, newTodPayload, type TodPayload } from './truth-or-dare/types'
+import { startAnomalyWatch } from './anomaly-watch/anomalyApi'
+import { newAnomalyPayload, type AnomalyPayload } from './anomaly-watch/rules'
+import { startRedLight } from './red-light-bodycam/redLightApi'
+import { newRedLightPayload, type RedLightPayload } from './red-light-bodycam/rules'
+import { startPhantom } from './phantom-witness/phantomApi'
+import { newPhantomPayload, type PhantomPayload } from './phantom-witness/incident'
 import { startRace } from '../shared/roomApi'
 import { isTruthOrDareEnabled } from '../shared/featureFlags'
 import type { Room } from '../shared/types'
+
+// Loaded on demand so the 3D libraries stay out of the initial bundle.
+const AnomalyWatchSolo = lazy(() => import('./anomaly-watch/AnomalyWatchSolo'))
+const MultiplayerAnomalyWatch = lazy(() => import('./anomaly-watch/MultiplayerAnomalyWatch'))
+const RedLightSolo = lazy(() => import('./red-light-bodycam/RedLightSolo'))
+const MultiplayerRedLight = lazy(() => import('./red-light-bodycam/MultiplayerRedLight'))
+const PhantomSolo = lazy(() => import('./phantom-witness/PhantomSolo'))
+const MultiplayerPhantom = lazy(() => import('./phantom-witness/MultiplayerPhantom'))
 
 export interface MultiplayerGameProps {
   room: Room
@@ -40,6 +54,8 @@ export interface GameDefinition {
   tagline: string
   minPlayers: number
   maxPlayers: number
+  /** Text for the player count on the home screen. Defaults to one derived from minPlayers. */
+  playersLabel?: string
   available: boolean
   /** Hidden games are not listed and cannot be opened by URL. */
   hidden?: boolean
@@ -119,6 +135,54 @@ export const GAMES: GameDefinition[] = [
     startGame: (code, payload) => startRapidRun(code, payload as RapidPayload),
     defaultMode: { ...DEFAULT_RAPID_MODE },
     modePickerComponent: RapidRunModePicker,
+  },
+  {
+    id: 'anomaly-watch',
+    name: 'Anomaly Watch',
+    tagline: 'Memorise a foggy 3D parking lot, then tag everything that changes after the signal cuts out.',
+    minPlayers: 2,
+    maxPlayers: 8,
+    playersLabel: '1–8 players',
+    available: true,
+    supportsSolo: true,
+    soloComponent: AnomalyWatchSolo,
+    multiplayerComponent: MultiplayerAnomalyWatch,
+    getStartPayload: newAnomalyPayload,
+    startGame: (code, payload) => startAnomalyWatch(code, payload as AnomalyPayload),
+    defaultMode: {},
+    modePickerComponent: null,
+  },
+  {
+    id: 'red-light-bodycam',
+    name: 'Red Light, Bodycam',
+    tagline: 'Sprint down a foggy alley to the exit, but freeze the instant the spotlight snaps on.',
+    minPlayers: 2,
+    maxPlayers: 8,
+    playersLabel: '1–8 players',
+    available: true,
+    supportsSolo: true,
+    soloComponent: RedLightSolo,
+    multiplayerComponent: MultiplayerRedLight,
+    getStartPayload: newRedLightPayload,
+    startGame: (code, payload) => startRedLight(code, payload as RedLightPayload),
+    defaultMode: {},
+    modePickerComponent: null,
+  },
+  {
+    id: 'phantom-witness',
+    name: 'Phantom Witness',
+    tagline: 'Watch a seven-second incident through your bodycam, then answer the detectives before the feed gives out.',
+    minPlayers: 2,
+    maxPlayers: 8,
+    playersLabel: '1–8 players',
+    available: true,
+    supportsSolo: true,
+    soloComponent: PhantomSolo,
+    multiplayerComponent: MultiplayerPhantom,
+    getStartPayload: newPhantomPayload,
+    startGame: (code, payload) => startPhantom(code, payload as PhantomPayload),
+    defaultMode: {},
+    modePickerComponent: null,
   },
   {
     id: 'truth-or-dare',

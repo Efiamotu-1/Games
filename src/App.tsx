@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import HomeScreen from './arcade/HomeScreen'
 import LobbyScreen from './arcade/LobbyScreen'
 import { GAMES } from './games/registry'
@@ -17,7 +18,11 @@ export default function App() {
     const game = GAMES.find((g) => g.id === route.gameId && !g.hidden)
     if (game?.soloComponent) {
       const SoloComponent = game.soloComponent
-      return <SoloComponent onExit={goHome} />
+      return (
+        <Suspense fallback={<LoadingScreen />}>
+          <SoloComponent onExit={goHome} />
+        </Suspense>
+      )
     }
     goHome()
     return null
@@ -25,7 +30,7 @@ export default function App() {
 
   if (route.name === 'lobby') {
     const game = GAMES.find((g) => g.id === route.gameId && !g.hidden)
-    if (!game) {
+    if (!game || (game.available && !game.multiplayerComponent)) {
       goHome()
       return null
     }
@@ -65,18 +70,24 @@ function PlayScreen({ gameId, roomCode, onExit }: { gameId: string; roomCode: st
   }
 
   if (!game.multiplayerComponent || !room) {
-    return (
-      <div className="min-h-screen flex items-center justify-center px-4">
-        <p className="text-neutral-400 animate-pulse">Loading…</p>
-      </div>
-    )
+    return <LoadingScreen />
   }
 
   const MultiplayerComponent = game.multiplayerComponent
   return (
     <>
-      <MultiplayerComponent room={room} selfId={selfId} onExit={onExit} />
+      <Suspense fallback={<LoadingScreen />}>
+        <MultiplayerComponent room={room} selfId={selfId} onExit={onExit} />
+      </Suspense>
       {room.status === 'finished' && <RoomChat room={room} selfId={selfId} />}
     </>
+  )
+}
+
+function LoadingScreen() {
+  return (
+    <div className="min-h-screen flex items-center justify-center px-4">
+      <p className="text-neutral-400 animate-pulse">Loading…</p>
+    </div>
   )
 }

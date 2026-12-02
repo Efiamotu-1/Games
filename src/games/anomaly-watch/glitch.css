@@ -1,0 +1,61 @@
+/* Full-screen "lost signal" static. Fully opaque, so the lot can change behind it unseen. */
+.aw-static {
+  background-color: #07090c;
+  isolation: isolate;
+}
+
+.aw-static::before,
+.aw-static::after {
+  content: '';
+  position: absolute;
+  inset: -50%;
+}
+
+/* Grain */
+.aw-static::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.6;
+  filter: contrast(1.8);
+  animation: aw-grain 0.4s steps(4) infinite;
+}
+
+/* Scanlines and a rolling bar */
+.aw-static::after {
+  background:
+    linear-gradient(transparent 46%, rgb(255 255 255 / 0.16) 50%, transparent 54%),
+    repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / 0.55) 2px 4px);
+  animation: aw-roll 0.9s linear infinite;
+}
+
+.aw-glitch-text {
+  text-shadow:
+    3px 0 rgb(255 0 80 / 0.85),
+    -3px 0 rgb(0 230 255 / 0.85);
+  animation: aw-jitter 0.25s steps(3) infinite;
+}
+
+@keyframes aw-grain {
+  0% { transform: translate(0, 0); }
+  33% { transform: translate(-7%, 5%); }
+  66% { transform: translate(6%, -8%); }
+  100% { transform: translate(-3%, -4%); }
+}
+
+@keyframes aw-roll {
+  from { transform: translateY(-25%); }
+  to { transform: translateY(25%); }
+}
+
+@keyframes aw-jitter {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(-4px, 1px); }
+  100% { transform: translate(3px, -1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-static::before,
+  .aw-static::after,
+  .aw-glitch-text {
+    animation: none;
+  }
+}
