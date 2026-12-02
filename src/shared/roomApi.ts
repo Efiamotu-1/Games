@@ -236,3 +236,22 @@ export async function finishRace(playerId: string, result: RaceResult): Promise<
 }
 
 export { fetchRoom }
+
+/**
+ * Sends everyone in a finished game back to the room's lobby, so the host can change the settings and start again
+ * without making a new room. Players stay in the room; the host stays ready, everyone else has to ready up again.
+ */
+export async function returnRoomToLobby(code: string): Promise<void> {
+  const { error: roomError } = await supabase
+    .from('rooms')
+    .update({ status: 'lobby', passage: null, round_payload: null, started_at: null, round_number: 1, eliminated_ids: [] })
+    .eq('code', code)
+  if (roomError) throw roomError
+
+  const { error: readyError } = await supabase.from('room_players').update({ ready: false }).eq('room_code', code).eq('is_host', false)
+  if (readyError) throw readyError
+
+  // Clear the finished game's leftovers. The lobby no longer needs them, and a new game starts from scratch.
+  await supabase.from('race_progress').delete().eq('room_code', code)
+  await supabase.from('categories_submissions').delete().eq('room_code', code)
+}

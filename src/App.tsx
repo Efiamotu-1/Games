@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import HomeScreen from './arcade/HomeScreen'
 import LobbyScreen from './arcade/LobbyScreen'
 import { GAMES } from './games/registry'
@@ -56,7 +56,12 @@ export default function App() {
   }
 
   if (route.name === 'play') {
-    return <PlayScreen gameId={route.gameId} roomCode={route.roomCode} onExit={goHome} />
+    return <PlayScreen
+        gameId={route.gameId}
+        roomCode={route.roomCode}
+        onExit={goHome}
+        onBackToLobby={() => navigate({ name: 'lobby', gameId: route.gameId, roomCode: route.roomCode }, { replace: true })}
+      />
   }
 
   return (
@@ -67,12 +72,18 @@ export default function App() {
   )
 }
 
-function PlayScreen({ gameId, roomCode, onExit }: { gameId: string; roomCode: string; onExit: () => void }) {
+function PlayScreen({ gameId, roomCode, onExit, onBackToLobby }: { gameId: string; roomCode: string; onExit: () => void; onBackToLobby: () => void }) {
   const game = GAMES.find((g) => g.id === gameId && !g.hidden)
   const room = useRoom(roomCode)
   const selfId = getOrCreatePlayerId(roomCode)
   // How many results screens currently want the chat on screen.
   const [chatRequests, setChatRequests] = useState(0)
+  // The host can send everyone back to the lobby from the results.
+  const inLobby = room?.status === 'lobby'
+  useEffect(() => {
+    if (inLobby) onBackToLobby()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inLobby])
   const requestChat = useCallback((delta: 1 | -1) => setChatRequests((n) => Math.max(0, n + delta)), [])
 
   if (!game) {

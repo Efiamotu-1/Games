@@ -68,7 +68,10 @@ export function toRapidMode(mode: Record<string, unknown>): RapidMode {
 
 /** What a room stores per round: a seed every device turns into the same question deck, plus running totals. */
 export interface RapidPayload {
+  /** Shuffles this round's answer positions. */
   seed: number
+  /** Stays the same for every round of a game; it fixes the one question order the rounds take turns through. */
+  game?: number
   /** Classic format: cumulative score per player id from the rounds already played. */
   totals?: Record<string, number>
   /** Set when today's AI-generated questions are part of the pool: which day, up to when, and how many. */
@@ -86,11 +89,15 @@ export function isRapidPayload(value: unknown): value is RapidPayload {
   return !!value && typeof value === 'object' && typeof (value as RapidPayload).seed === 'number'
 }
 
-export const newRapidPayload = (totals?: Record<string, number>, batch?: BatchRef): RapidPayload => ({
-  seed: Math.floor(Math.random() * 2 ** 32),
-  ...(totals ? { totals } : {}),
-  ...(batch ? { batch } : {}),
-})
+export const newRapidPayload = (totals?: Record<string, number>, batch?: BatchRef, game?: number): RapidPayload => {
+  const seed = Math.floor(Math.random() * 2 ** 32)
+  return {
+    seed,
+    game: game ?? seed,
+    ...(totals ? { totals } : {}),
+    ...(batch ? { batch } : {}),
+  }
+}
 
 export interface RunSummary {
   score: number

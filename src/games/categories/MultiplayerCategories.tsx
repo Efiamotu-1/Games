@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import type { Room } from '../../shared/types'
 import { leaveRoom } from '../../shared/roomApi'
 import { saveCategoriesLeaderboardEntry } from '../../shared/roomLeaderboard'
@@ -341,6 +342,7 @@ function RoundResults({
                 {advancing ? 'Starting…' : 'Rematch'}
               </button>
             )}
+            <BackToLobbyButton room={room} selfId={selfId} />
             <button
               onClick={handleExit}
               className="flex-1 py-3 rounded-2xl bg-violet-500 hover:bg-violet-400 transition-colors text-white font-semibold"

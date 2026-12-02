@@ -111,29 +111,48 @@ export function poolSize(options: DealOptions, extra: ExtraQuestion[]): number {
   return poolFor(options, extra).length
 }
 
+/** Which slice of the game's question order a round starts from, so the rounds of one game don't repeat questions. */
+export interface RoundPlace {
+  /** Fixes the order of the whole pool for the game; the same for every round. */
+  game: number
+  /** 1-based. */
+  round: number
+  /** How many questions each round is given before the next one's start. Should cover what a fast player gets through. */
+  perRound: number
+}
+
 /**
  * A seed-determined deck for room games, with option order shuffled by the same stream. Same seed, options
- * and questions give the same deck on every device. Small pools are reshuffled back to back so a round can't
- * run out of questions. Returns an empty deck when there are no questions.
+ * and questions give the same deck on every device. With a `place`, the pool is put in one order for the whole game
+ * and each round starts further along it, so rounds ask different questions until the pool runs out. Small pools
+ * are reshuffled back to back so a round can't run out of questions. Returns an empty deck when there are no questions.
  */
 export function dealSeeded(
   seed: number,
   options: DealOptions = { difficulty: 'mixed', categories: [] },
   extra: ExtraQuestion[] = [],
+  place?: RoundPlace,
 ): Question[] {
   const pool = poolFor(options, extra)
   if (pool.length === 0) return []
   const rand = mulberry32(seed)
+  let first = shuffle(pool, rand)
+  if (place) {
+    const order = shuffle(pool, mulberry32(place.game))
+    const start = (Math.max(0, place.round - 1) * place.perRound) % order.length
+    first = [...order.slice(start), ...order.slice(0, start)]
+  }
   const deck: Question[] = []
-  while (deck.length < MIN_DECK_LENGTH) {
-    const pass = toQuestions(shuffle(pool, rand), rand)
+  let pass = toQuestions(first, rand)
+  for (;;) {
     // avoid the same question twice in a row where one pass ends and the next begins
     if (deck.length > 0 && pass.length > 1 && pass[0].text === deck[deck.length - 1].text) {
       ;[pass[0], pass[pass.length - 1]] = [pass[pass.length - 1], pass[0]]
     }
     deck.push(...pass)
+    if (deck.length >= MIN_DECK_LENGTH) return deck
+    pass = toQuestions(shuffle(pool, rand), rand)
   }
-  return deck
 }
 
 /** Every question of the filtered pool exactly once, in a seed-determined order (for full-set rounds). */

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import type { Room } from '../../shared/types'
 import { finishTournament, initRaceProgress, leaveRoom } from '../../shared/roomApi'
 import { saveTournamentLeaderboardEntry } from '../../shared/roomLeaderboard'
@@ -179,10 +180,14 @@ function RoundScreen({
     () =>
       fullSet
         ? dealOnce(payload.seed, { difficulty: mode.difficulty, categories: mode.categories }, extra)
-        : dealSeeded(payload.seed, { difficulty: mode.difficulty, categories: mode.categories }, extra),
+        : dealSeeded(payload.seed, { difficulty: mode.difficulty, categories: mode.categories }, extra, {
+            game: payload.game ?? payload.seed,
+            round: room.roundNumber,
+            perRound: Math.ceil(mode.roundSeconds / 2),
+          }),
     // categoryKey stands in for the categories array, which is rebuilt on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [payload.seed, mode.difficulty, categoryKey, extra, fullSet],
+    [payload.seed, payload.game, room.roundNumber, mode.roundSeconds, mode.difficulty, categoryKey, extra, fullSet],
   )
   const getQuestion = useCallback((i: number) => deck[i] ?? null, [deck])
   const progress = useRapidProgress(room.code)
@@ -260,7 +265,7 @@ function RoundScreen({
       try {
         if (isElimination) {
           const nextEliminated = [...room.eliminatedIds, ranked[ranked.length - 1].id]
-          const won = await advanceRapidRound(room.code, room.roundNumber, nextEliminated, newRapidPayload(undefined, payload.batch))
+          const won = await advanceRapidRound(room.code, room.roundNumber, nextEliminated, newRapidPayload(undefined, payload.batch, payload.game ?? payload.seed))
           if (!won || survivors.length - 1 > 1) return
           await saveStandings(
             [ranked[0], ...[...nextEliminated].reverse().map((id) => room.players.find((p) => p.id === id))].filter(
@@ -272,13 +277,13 @@ function RoundScreen({
           const won = await finishRapidGame(room.code, room.roundNumber, { seed: payload.seed, totals: nextTotals, batch: payload.batch })
           if (won) await saveStandings(ranked)
         } else {
-          await advanceRapidRound(room.code, room.roundNumber, room.eliminatedIds, newRapidPayload(nextTotals, payload.batch))
+          await advanceRapidRound(room.code, room.roundNumber, room.eliminatedIds, newRapidPayload(nextTotals, payload.batch, payload.game ?? payload.seed))
         }
       } catch {
         advancing.current = false
       }
     })()
-  }, [ended, allSubmitted, survivors, progress, carry, isElimination, isLastRound, payload.seed, payload.batch, room.code, room.eliminatedIds, room.players, room.roundNumber, room.gameId, room.mode])
+  }, [ended, allSubmitted, survivors, progress, carry, isElimination, isLastRound, payload.seed, payload.game, payload.batch, room.code, room.eliminatedIds, room.players, room.roundNumber, room.gameId, room.mode])
 
   const header = (
     <header className="w-full max-w-2xl flex items-center justify-between gap-3 mb-5 sm:mb-8 flex-wrap">
@@ -588,6 +593,7 @@ function FinalResults({
               {rematching ? 'Starting…' : 'Play again'}
             </button>
           )}
+          <BackToLobbyButton room={room} selfId={selfId} />
           <button
             onClick={() => {
               leaveRoom(selfId).catch(() => {})

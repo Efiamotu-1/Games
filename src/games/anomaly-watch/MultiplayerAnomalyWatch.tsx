@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { leaveRoom } from '../../shared/roomApi'
 import { saveTournamentLeaderboardEntry } from '../../shared/roomLeaderboard'
@@ -354,6 +355,7 @@ function FinalResults({
               {rematching ? 'Starting…' : 'Play again'}
             </button>
           )}
+          <BackToLobbyButton room={room} selfId={selfId} />
           <button
             onClick={onExit}
             className="flex-1 rounded-2xl bg-violet-500 py-3 font-semibold text-white transition-colors hover:bg-violet-400"

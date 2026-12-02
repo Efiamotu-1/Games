@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import { raceScore, scoreAttempt } from './scoring'
 import type { Room } from '../../shared/types'
 import {
@@ -572,6 +573,7 @@ function TournamentResults({ room, selfId, onExit }: { room: Room; selfId: strin
               {rematching ? 'Starting…' : 'New Tournament'}
             </button>
           )}
+          <BackToLobbyButton room={room} selfId={selfId} />
           <button
             onClick={handleExit}
             className="flex-1 py-3 rounded-2xl bg-violet-500 hover:bg-violet-400 transition-colors text-white font-semibold"
