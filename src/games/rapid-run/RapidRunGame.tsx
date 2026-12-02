@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CATEGORIES, dealDaily, type Question } from './questions'
-import { fetchBatch, fetchLatestBatch, todayKey } from './generatedApi'
+import { fetchBatch, fetchLatestBatch, fetchPreviousBatch, todayKey } from './generatedApi'
 import {
   fetchLeaderboard,
   fetchMyEntry,
@@ -29,6 +29,25 @@ function dayLabel(day: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
+/** "Today" and "Yesterday" when the day is one of those, otherwise just the date. */
+function relativeDay(day: string): string {
+  const today = todayKey()
+  if (day === today) return 'Today'
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  return day === yesterday ? 'Yesterday' : dayLabel(day)
+}
+
+/** One day's questions and scores, as shown on the leaderboard and answers. */
+interface DayData {
+  day: string
+  deck: Question[]
+  board: DailyEntry[]
+  /** The player's own entry for that day, if they played it. */
+  mine: DailyEntry | null
+  /** What the player picked per question; only known for a run played in this visit. */
+  picks: number[]
+}
+
 /** Solo play is the daily trivia: one set of questions for everyone, one scored attempt, a top-10 board. */
 export default function RapidRunGame({ onExit }: { onExit: () => void }) {
   const playerId = useMemo(() => getDeviceId(), [])
@@ -42,6 +61,7 @@ export default function RapidRunGame({ onExit }: { onExit: () => void }) {
   const [run, setRun] = useState<RunResult | null>(null)
   const [saving, setSaving] = useState<Saving>('saved')
   const [limitSeconds, setLimitSeconds] = useState<number>(FULL_SET_SECONDS)
+  const [previous, setPrevious] = useState<DayData | null>(null)
 
   const refreshBoard = useCallback(async (forDay: string) => {
     const entries = await fetchLeaderboard(forDay).catch(() => null)
@@ -78,6 +98,27 @@ export default function RapidRunGame({ onExit }: { onExit: () => void }) {
       cancelled = true
     }
   }, [playerId])
+
+  // The day before is loaded in the background, so it never holds up today's game.
+  useEffect(() => {
+    if (!day) return
+    let cancelled = false
+    ;(async () => {
+      const batch = await fetchPreviousBatch(day).catch(() => null)
+      const questions = batch ? await fetchBatch(batch).catch(() => null) : null
+      if (cancelled || !batch || !questions || questions.length === 0) return
+      const [board, mine] = await Promise.all([
+        fetchLeaderboard(batch.day).catch(() => [] as DailyEntry[]),
+        fetchMyEntry(batch.day, playerId).catch(() => null),
+      ])
+      if (!cancelled) setPrevious({ day: batch.day, deck: dealDaily(batch.day, questions), board, mine, picks: [] })
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [day, playerId])
+
+  const today: DayData = { day, deck, board, mine, picks: run?.picks ?? [] }
 
   const submit = useCallback(
     async (result: RunResult, name: string) => {
@@ -138,7 +179,8 @@ export default function RapidRunGame({ onExit }: { onExit: () => void }) {
             setNickname={setNickname}
             limitSeconds={limitSeconds}
             setLimitSeconds={setLimitSeconds}
-            board={board}
+            today={today}
+            previous={previous}
             onStart={start}
           />
         )}
@@ -152,11 +194,10 @@ export default function RapidRunGame({ onExit }: { onExit: () => void }) {
         )}
         {phase === 'done' && (
           <Results
-            deck={deck}
+            today={today}
+            previous={previous}
             run={run}
-            mine={mine}
             rank={rank}
-            board={board}
             saving={saving}
             onRetry={() => run && void submit(run, nickname.trim() || 'Player')}
             onExit={onExit}
@@ -190,7 +231,8 @@ function Ready({
   setNickname,
   limitSeconds,
   setLimitSeconds,
-  board,
+  today,
+  previous,
   onStart,
 }: {
   day: string
@@ -201,7 +243,8 @@ function Ready({
   setNickname: (value: string) => void
   limitSeconds: number
   setLimitSeconds: (seconds: number) => void
-  board: DailyEntry[]
+  today: DayData
+  previous: DayData | null
   onStart: () => void
 }) {
   return (
@@ -265,34 +308,32 @@ function Ready({
         </p>
       </div>
 
-      <Leaderboard board={board} />
+      <DayBoard today={today} previous={previous} todayAnswersOpen={false} />
     </div>
   )
 }
 
 function Results({
-  deck,
+  today,
+  previous,
   run,
-  mine,
   rank,
-  board,
   saving,
   onRetry,
   onExit,
 }: {
-  deck: Question[]
+  today: DayData
+  previous: DayData | null
   run: RunResult | null
-  mine: DailyEntry | null
   rank: number | null
-  board: DailyEntry[]
   saving: Saving
   onRetry: () => void
   onExit: () => void
 }) {
+  const { mine } = today
   const score = mine?.score ?? run?.score ?? 0
   const answered = mine?.answered ?? run?.total ?? 0
   const accuracy = answered ? Math.round((score / answered) * 100) : 0
-  const [showAnswers, setShowAnswers] = useState(false)
 
   return (
     <div className="w-full max-w-xl space-y-5 animate-pop-in">
@@ -327,17 +368,7 @@ function Results({
         <Stat label="Time" value={clock(mine?.seconds ?? run?.seconds ?? 0)} />
       </div>
 
-      <Leaderboard board={board} mine={mine} />
-
-      <div className="space-y-3">
-        <button
-          onClick={() => setShowAnswers((v) => !v)}
-          className="w-full rounded-xl border border-violet-500/50 py-3 text-sm font-medium text-violet-200 transition-colors hover:border-violet-400"
-        >
-          {showAnswers ? 'Hide answers' : `See the answers (${deck.length})`}
-        </button>
-        {showAnswers && <AnswerReview deck={deck} picks={run?.picks ?? []} />}
-      </div>
+      <DayBoard today={today} previous={previous} todayAnswersOpen />
 
       <button
         onClick={onExit}
@@ -439,13 +470,97 @@ function AnswerReview({ deck, picks }: { deck: Question[]; picks: number[] }) {
   )
 }
 
-function Leaderboard({ board, mine }: { board: DailyEntry[]; mine?: DailyEntry | null }) {
+/**
+ * The top 10 and the answers for today and, once loaded, the day before. Today's answers stay hidden until the
+ * player has played; the earlier day is over, so its answers are open to everyone.
+ */
+function DayBoard({
+  today,
+  previous,
+  todayAnswersOpen,
+}: {
+  today: DayData
+  previous: DayData | null
+  todayAnswersOpen: boolean
+}) {
+  const [which, setWhich] = useState<'today' | 'previous'>('today')
+  const [showAnswers, setShowAnswers] = useState(false)
+  const data = which === 'previous' && previous ? previous : today
+  const answersOpen = data === previous || todayAnswersOpen
+
+  function choose(next: 'today' | 'previous') {
+    setWhich(next)
+    setShowAnswers(false)
+  }
+
+  return (
+    <div className="space-y-3">
+      {previous && (
+        <div role="tablist" className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ['today', today.day],
+              ['previous', previous.day],
+            ] as const
+          ).map(([id, day]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={which === id}
+              onClick={() => choose(id)}
+              className={`rounded-xl border py-2.5 text-sm font-medium transition-colors ${
+                which === id
+                  ? 'border-violet-400 bg-violet-500/15 text-violet-100'
+                  : 'border-neutral-800 text-neutral-400 hover:border-neutral-700 hover:text-neutral-200'
+              }`}
+            >
+              {relativeDay(day)} <span className="text-xs opacity-60">· {dayLabel(day)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <Leaderboard
+        title={`${relativeDay(data.day)}'s top 10`}
+        board={data.board}
+        mine={data.mine}
+        empty={data === today ? 'No scores yet. Be the first.' : 'Nobody played that day.'}
+      />
+
+      {answersOpen ? (
+        <div className="space-y-3">
+          <button
+            onClick={() => setShowAnswers((v) => !v)}
+            className="w-full rounded-xl border border-violet-500/50 py-3 text-sm font-medium text-violet-200 transition-colors hover:border-violet-400"
+          >
+            {showAnswers ? 'Hide answers' : `See the answers (${data.deck.length})`}
+          </button>
+          {showAnswers && <AnswerReview key={data.day} deck={data.deck} picks={data.picks} />}
+        </div>
+      ) : (
+        <p className="text-center text-xs text-neutral-500">Today&apos;s answers unlock once you&apos;ve played.</p>
+      )}
+    </div>
+  )
+}
+
+function Leaderboard({
+  title,
+  board,
+  mine,
+  empty,
+}: {
+  title: string
+  board: DailyEntry[]
+  mine?: DailyEntry | null
+  empty: string
+}) {
   const youIndex = mine ? board.findIndex((e) => e.nickname === mine.nickname && e.score === mine.score) : -1
   return (
     <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-5">
-      <h2 className="mb-3 text-sm font-semibold tracking-tight">Today&apos;s top 10</h2>
+      <h2 className="mb-3 text-sm font-semibold tracking-tight">{title}</h2>
       {board.length === 0 ? (
-        <p className="py-2 text-sm text-neutral-500">No scores yet. Be the first.</p>
+        <p className="py-2 text-sm text-neutral-500">{empty}</p>
       ) : (
         <ol className="space-y-1.5">
           {board.map((entry, i) => (

@@ -19,13 +19,8 @@ import TruthOrDareModePicker from './truth-or-dare/TruthOrDareModePicker'
 import { startTruthOrDare } from './truth-or-dare/todApi'
 import { DEFAULT_TOD_MODE, newTodPayload, type TodPayload } from './truth-or-dare/types'
 import { startRace } from '../shared/roomApi'
+import { isTruthOrDareEnabled } from '../shared/featureFlags'
 import type { Room } from '../shared/types'
-
-/**
- * Turn this on to make Truth or Dare appear in the arcade. While false it is hidden from the home
- * screen and its URLs send people back home.
- */
-const ENABLE_TRUTH_OR_DARE = false
 
 export interface MultiplayerGameProps {
   room: Room
@@ -132,7 +127,11 @@ export const GAMES: GameDefinition[] = [
     minPlayers: 2,
     maxPlayers: 12,
     available: true,
-    hidden: !ENABLE_TRUTH_OR_DARE,
+    // Switched from the toggle on the home screen. While off it is hidden from the home screen and its URLs
+    // send people back home.
+    get hidden() {
+      return !isTruthOrDareEnabled()
+    },
     supportsSolo: false,
     soloComponent: null,
     multiplayerComponent: MultiplayerTruthOrDare,
