@@ -13,6 +13,7 @@ import {
 import { useRaceProgress } from '../../shared/useRaceProgress'
 import { saveTournamentLeaderboardEntry } from '../../shared/roomLeaderboard'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
+import { ShowChat } from '../../arcade/chatSlot'
 import { getRandomPassage } from './passages'
 import { toRaceMode, MODE_INFO, type RaceMode } from './types'
 import PeekablePassage from './PeekablePassage'
@@ -257,6 +258,7 @@ function RoundScreen({
   if (timeUp) {
     return (
       <div className="min-h-screen flex flex-col items-center px-4 py-10">
+        <ShowChat />
         <main className="w-full max-w-2xl flex-1 space-y-6 animate-pop-in">
           <div className="text-center space-y-2">
             <p className="text-sm text-neutral-500 uppercase tracking-widest">Round {room.roundNumber} Results</p>
@@ -407,6 +409,7 @@ function SpectatorView({
 
   return (
     <div className="min-h-screen flex flex-col items-center px-4 py-6 sm:py-10">
+      <ShowChat />
       <header className="w-full max-w-3xl flex items-center justify-between gap-3 mb-6 sm:mb-8 flex-wrap">
         <div className="flex items-center gap-2 text-sm sm:text-lg font-semibold tracking-tight">
           <span className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-neutral-600 shrink-0" />

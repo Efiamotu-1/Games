@@ -3,6 +3,7 @@ import type { Room } from '../../shared/types'
 import { finishTournament, initRaceProgress, leaveRoom } from '../../shared/roomApi'
 import { saveTournamentLeaderboardEntry } from '../../shared/roomLeaderboard'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
+import { ShowChat } from '../../arcade/chatSlot'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
 import RunPlayer, { type RunResult } from './RunPlayer'
 import { dealOnce, dealSeeded, type ExtraQuestion } from './questions'
@@ -314,6 +315,7 @@ function RoundScreen({
           : 'Starting next round…'
     return (
       <div className="min-h-screen flex flex-col items-center px-4 py-6 sm:py-10">
+        <ShowChat />
         {header}
         <main className="w-full max-w-2xl flex-1 space-y-6 animate-pop-in">
           <div className="text-center space-y-2">
@@ -477,6 +479,7 @@ function SpectatorView({ room, selfId, onExit }: { room: Room; selfId: string; o
 
   return (
     <div className="min-h-screen flex flex-col items-center px-4 py-6 sm:py-10">
+      <ShowChat />
       <header className="w-full max-w-2xl flex items-center justify-between gap-3 mb-6 sm:mb-8">
         <div className="flex items-center gap-2 text-sm sm:text-lg font-semibold tracking-tight">
           <span className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-neutral-600 shrink-0" />

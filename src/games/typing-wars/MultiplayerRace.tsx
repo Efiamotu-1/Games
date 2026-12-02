@@ -12,6 +12,7 @@ import {
 import { useRaceProgress } from '../../shared/useRaceProgress'
 import { saveRaceLeaderboardEntry } from '../../shared/roomLeaderboard'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
+import { ShowChat } from '../../arcade/chatSlot'
 import { getRandomPassage } from './passages'
 import { toRaceMode, MODE_INFO, type RaceMode } from './types'
 import EliminationTournament from './EliminationTournament'
@@ -413,6 +414,7 @@ function RaceResults({
 
   return (
     <div className="min-h-screen flex flex-col items-center px-4 py-6 sm:py-10">
+      <ShowChat />
       <main className="w-full max-w-2xl flex-1 space-y-6 animate-pop-in">
         <div className="text-center space-y-2">
           <p className="text-sm text-neutral-500 uppercase tracking-widest">Race Results</p>

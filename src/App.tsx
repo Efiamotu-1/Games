@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useCallback, useState } from 'react'
 import HomeScreen from './arcade/HomeScreen'
 import LobbyScreen from './arcade/LobbyScreen'
 import { GAMES } from './games/registry'
@@ -7,6 +7,7 @@ import { useRouter } from './shared/router'
 import { getOrCreatePlayerId } from './shared/identity'
 import RoomChat from './arcade/RoomChat'
 import DesktopOnly from './arcade/DesktopOnly'
+import { ChatSlotContext } from './arcade/chatSlotContext'
 import { isTouchOnly } from './shared/touch'
 
 export default function App() {
@@ -67,6 +68,9 @@ function PlayScreen({ gameId, roomCode, onExit }: { gameId: string; roomCode: st
   const game = GAMES.find((g) => g.id === gameId && !g.hidden)
   const room = useRoom(roomCode)
   const selfId = getOrCreatePlayerId(roomCode)
+  // How many results screens currently want the chat on screen.
+  const [chatRequests, setChatRequests] = useState(0)
+  const requestChat = useCallback((delta: 1 | -1) => setChatRequests((n) => Math.max(0, n + delta)), [])
 
   if (!game) {
     onExit()
@@ -81,12 +85,12 @@ function PlayScreen({ gameId, roomCode, onExit }: { gameId: string; roomCode: st
 
   const MultiplayerComponent = game.multiplayerComponent
   return (
-    <>
+    <ChatSlotContext.Provider value={requestChat}>
       <Suspense fallback={<LoadingScreen />}>
         <MultiplayerComponent room={room} selfId={selfId} onExit={onExit} />
       </Suspense>
-      {room.status === 'finished' && <RoomChat room={room} selfId={selfId} />}
-    </>
+      {(room.status === 'finished' || chatRequests > 0) && <RoomChat room={room} selfId={selfId} />}
+    </ChatSlotContext.Provider>
   )
 }
 

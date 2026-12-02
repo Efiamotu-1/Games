@@ -3,6 +3,7 @@ import type { Room } from '../../shared/types'
 import { leaveRoom } from '../../shared/roomApi'
 import { saveCategoriesLeaderboardEntry } from '../../shared/roomLeaderboard'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
+import { ShowChat } from '../../arcade/chatSlot'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
 import {
   advanceCategoriesRound,
@@ -354,6 +355,7 @@ function RoundResults({
 
   return (
     <div className="min-h-screen flex flex-col items-center px-4 py-6 sm:py-10">
+      <ShowChat />
       <main className="w-full max-w-2xl flex-1 space-y-6 animate-pop-in">
         <div className="text-center space-y-2">
           <p className="text-sm text-neutral-500 uppercase tracking-widest">
