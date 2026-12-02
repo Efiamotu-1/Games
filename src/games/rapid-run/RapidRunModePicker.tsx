@@ -1,6 +1,7 @@
 import type { ModePickerProps } from '../registry'
 import { CATEGORIES, poolSize } from './questions'
 import { useLatestQuestions } from './generatedApi'
+import { MIN_BANK, useBankCount } from './roomQuestionsApi'
 import {
   DIFFICULTIES,
   FULL_SET_SECONDS,
@@ -45,6 +46,9 @@ export default function RapidRunModePicker({ mode, onChange, disabled }: ModePic
   const allCategories = current.categories.length === 0
   const pool = useLatestQuestions()
   const questionCount = pool ? poolSize({ difficulty: current.difficulty, categories: current.categories }, pool) : null
+  // Rooms draw from the large question bank once it has enough; until then they play today's set.
+  const bankCount = useBankCount(current.difficulty, current.categories)
+  const fromBank = bankCount !== null && bankCount >= MIN_BANK
   const format = FORMATS.find((f) => f.id === current.format) ?? FORMATS[0]
 
   return (
@@ -97,7 +101,7 @@ export default function RapidRunModePicker({ mode, onChange, disabled }: ModePic
             </Choice>
           ))}
         </div>
-        <p className="text-xs text-neutral-500">Every correct answer is worth 1 point. Difficulty only decides which of today's questions are used.</p>
+        <p className="text-xs text-neutral-500">Every correct answer is worth 1 point. Difficulty only decides which questions are used.</p>
       </Section>
 
       <Section label="Categories">
@@ -117,7 +121,9 @@ export default function RapidRunModePicker({ mode, onChange, disabled }: ModePic
           ))}
         </div>
         <p className="text-xs text-neutral-500">
-          {questionCount === null
+          {fromBank
+            ? `${bankCount} questions in the question bank. Each game draws a fresh random set from it.`
+            : questionCount === null
             ? "Today's questions aren't ready yet."
             : `${questionCount} questions in the pool${questionCount < 30 ? '. Small pools repeat, so mix in more categories.' : '.'}`}
         </p>

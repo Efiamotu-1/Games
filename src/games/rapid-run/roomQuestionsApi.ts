@@ -22,7 +22,7 @@ function toExtra(r: Row): ExtraQuestion {
 }
 
 /** Below this many matching questions the bank is too thin, and the room plays today's daily set instead. */
-const MIN_BANK = 60
+export const MIN_BANK = 60
 const MAX_SAMPLE = 400
 
 const SEEN_KEY = 'party-arcade:seen-room-questions'
@@ -139,4 +139,27 @@ export function useRoomQuestions(ids: string[] | undefined): BankState {
   if (loaded?.key === key) return { status: 'ready', questions: loaded.questions }
   if (failedKey === `${key}#${attempt}`) return { status: 'error', retry }
   return { status: 'loading' }
+}
+
+/** How many questions in the bank match a difficulty and categories, for the lobby. Null while loading. */
+export function useBankCount(difficulty: string, categories: string[]): number | null {
+  const [result, setResult] = useState<{ key: string; count: number } | null>(null)
+  const key = `${difficulty}|${categories.join(',')}`
+
+  useEffect(() => {
+    let cancelled = false
+    let query = supabase.from('room_questions').select('id', { count: 'exact', head: true })
+    if (difficulty !== 'mixed') query = query.eq('difficulty', difficulty)
+    if (categories.length > 0) query = query.in('category', categories)
+    query.then(({ count, error }) => {
+      if (!cancelled) setResult({ key, count: error ? 0 : (count ?? 0) })
+    })
+    return () => {
+      cancelled = true
+    }
+    // The key stands in for the categories array, which is rebuilt on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return result?.key === key ? result.count : null
 }
