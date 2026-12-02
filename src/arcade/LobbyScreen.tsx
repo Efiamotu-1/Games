@@ -5,6 +5,7 @@ import { createRoomOnServer, joinRoomOnServer, leaveRoom, setPlayerReady, setRoo
 import { useRoom } from '../shared/useRoom'
 import RoomLeaderboard from './RoomLeaderboard'
 import RoomChat from './RoomChat'
+import VoicePanel from './VoicePanel'
 
 interface LobbyScreenProps {
   game: GameDefinition
@@ -192,6 +193,7 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
         <RoomLeaderboard roomCode={room.code} />
       </main>
       <RoomChat room={room} selfId={selfId} />
+      <VoicePanel room={room} selfId={selfId} />
     </div>
   )
 }

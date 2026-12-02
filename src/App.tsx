@@ -6,6 +6,8 @@ import { useRoom } from './shared/useRoom'
 import { useRouter } from './shared/router'
 import { getOrCreatePlayerId } from './shared/identity'
 import RoomChat from './arcade/RoomChat'
+import VoicePanel from './arcade/VoicePanel'
+import { leaveVoice } from './shared/voice'
 import DesktopOnly from './arcade/DesktopOnly'
 import { ChatSlotContext } from './arcade/chatSlotContext'
 import { isTouchOnly } from './shared/touch'
@@ -14,6 +16,7 @@ export default function App() {
   const { route, navigate } = useRouter()
 
   function goHome() {
+    leaveVoice()
     navigate({ name: 'home' })
   }
 
@@ -89,7 +92,14 @@ function PlayScreen({ gameId, roomCode, onExit }: { gameId: string; roomCode: st
       <Suspense fallback={<LoadingScreen />}>
         <MultiplayerComponent room={room} selfId={selfId} onExit={onExit} />
       </Suspense>
-      {(room.status === 'finished' || chatRequests > 0) && <RoomChat room={room} selfId={selfId} />}
+      {room.status === 'finished' || chatRequests > 0 ? (
+        <>
+          <RoomChat room={room} selfId={selfId} />
+          <VoicePanel room={room} selfId={selfId} />
+        </>
+      ) : (
+        <VoicePanel room={room} selfId={selfId} compact />
+      )}
     </ChatSlotContext.Provider>
   )
 }
