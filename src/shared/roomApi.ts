@@ -28,6 +28,8 @@ interface PlayerRow {
   color: string
   is_host: boolean
   ready: boolean
+  /** Added by schema_late_join.sql. */
+  waiting?: boolean
 }
 
 function playerFromRow(row: PlayerRow): Player {
@@ -37,6 +39,7 @@ function playerFromRow(row: PlayerRow): Player {
     color: row.color,
     isHost: row.is_host,
     ready: row.ready,
+    waiting: row.waiting ?? false,
   }
 }
 
@@ -101,7 +104,10 @@ export async function createRoomOnServer(gameId: string, hostId: string, hostNic
 export async function joinRoomOnServer(code: string, playerId: string, nickname: string): Promise<Room> {
   const room = await fetchRoom(code)
   if (!room) throw new Error('Room not found')
-  if (room.status !== 'lobby') throw new Error('This game has already started')
+  // Someone already in the room (a second click, a reload) just carries on.
+  if (room.players.some((p) => p.id === playerId)) return room
+  // Joining a game that has started: sit out until the next round. The database lets them in when it begins.
+  const late = room.status !== 'lobby'
 
   const player: PlayerRow = {
     id: playerId,
@@ -110,8 +116,11 @@ export async function joinRoomOnServer(code: string, playerId: string, nickname:
     color: colorForIndex(room.players.length),
     is_host: false,
     ready: false,
+    ...(late ? { waiting: true } : {}),
   }
   const { error } = await supabase.from('room_players').insert(player)
+  // The waiting column is missing until schema_late_join.sql has been run.
+  if (error && late && error.message.includes('waiting')) throw new Error('This game has already started')
   if (error) throw error
 
   const updated = await fetchRoom(code)

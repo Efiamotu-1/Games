@@ -30,13 +30,6 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
     return () => window.removeEventListener('beforeunload', handleUnload)
   }, [selfId])
 
-  useEffect(() => {
-    if (room?.status === 'in-game' && prefillRoomCode) {
-      onStart(prefillRoomCode)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.status])
-
   function handleExit() {
     if (selfId) {
       leaveRoom(selfId).catch(() => {})
@@ -46,6 +39,13 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
   }
 
   const alreadyJoined = !!room && !!selfId && room.players.some((p) => p.id === selfId)
+
+  // Once in the room, follow it into the game. This includes joining one that is already under way.
+  const gameStarted = !!room && room.status !== 'lobby'
+  useEffect(() => {
+    if (alreadyJoined && gameStarted && prefillRoomCode) onStart(prefillRoomCode)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alreadyJoined, gameStarted])
 
   if (!prefillRoomCode || !room || !selfId || !alreadyJoined) {
     return (

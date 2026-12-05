@@ -4,6 +4,8 @@ export interface Player {
   color: string
   isHost: boolean
   ready: boolean
+  /** Joined after the game started and is not taking part yet. */
+  waiting?: boolean
 }
 
 export interface Room {

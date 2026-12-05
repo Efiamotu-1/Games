@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import HomeScreen from './arcade/HomeScreen'
 import LobbyScreen from './arcade/LobbyScreen'
 import { GAMES } from './games/registry'
@@ -7,6 +7,7 @@ import { useRouter } from './shared/router'
 import { getOrCreatePlayerId } from './shared/identity'
 import RoomChat from './arcade/RoomChat'
 import VoicePanel from './arcade/VoicePanel'
+import WaitingToJoin from './arcade/WaitingToJoin'
 import { leaveVoice } from './shared/voice'
 import DesktopOnly from './arcade/DesktopOnly'
 import { ChatSlotContext } from './arcade/chatSlotContext'
@@ -84,6 +85,15 @@ function PlayScreen({ gameId, roomCode, onExit, onBackToLobby }: { gameId: strin
     if (inLobby) onBackToLobby()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inLobby])
+  // Someone opening a running game's link without being in the room is sent to the join screen.
+  const notJoined = !!room && !room.players.some((p) => p.id === selfId)
+  useEffect(() => {
+    if (notJoined) onBackToLobby()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notJoined])
+  // Games only see the players who are taking part. Late joiners are left out until they are let in.
+  const playing = useMemo(() => room && { ...room, players: room.players.filter((p) => !p.waiting) }, [room])
+  const waiting = !!room?.players.find((p) => p.id === selfId)?.waiting
   const requestChat = useCallback((delta: 1 | -1) => setChatRequests((n) => Math.max(0, n + delta)), [])
 
   if (!game) {
@@ -93,15 +103,25 @@ function PlayScreen({ gameId, roomCode, onExit, onBackToLobby }: { gameId: strin
 
   if (game.desktopOnly && isTouchOnly()) return <DesktopOnly name={game.name} onExit={onExit} />
 
-  if (!game.multiplayerComponent || !room) {
+  if (!game.multiplayerComponent || !room || !playing || notJoined) {
     return <LoadingScreen />
+  }
+
+  if (waiting) {
+    return (
+      <>
+        <WaitingToJoin room={room} gameName={game.name} selfId={selfId} onExit={onExit} />
+        <RoomChat room={room} selfId={selfId} />
+        <VoicePanel room={room} selfId={selfId} />
+      </>
+    )
   }
 
   const MultiplayerComponent = game.multiplayerComponent
   return (
     <ChatSlotContext.Provider value={requestChat}>
       <Suspense fallback={<LoadingScreen />}>
-        <MultiplayerComponent room={room} selfId={selfId} onExit={onExit} />
+        <MultiplayerComponent room={playing} selfId={selfId} onExit={onExit} />
       </Suspense>
       {room.status === 'finished' || chatRequests > 0 ? (
         <>
