@@ -167,7 +167,7 @@ function RoundScreen({
       <main className="w-full max-w-2xl flex-1 space-y-6 animate-pop-in">
         {roundNumber === 1 && (
           <p className="text-center text-sm text-neutral-400 bg-neutral-900/60 border border-neutral-800 rounded-xl px-4 py-3">
-            Type a real <span className="text-neutral-200 font-medium">{prompt.category.toLowerCase()}</span> that starts with the
+            Name something in <span className="text-neutral-200 font-medium">{prompt.category}</span> that starts with the
             letter shown. A valid answer scores 1 point, plus 1 if nobody else typed the same word, plus 1 for being the fastest.
           </p>
         )}
@@ -296,7 +296,7 @@ function RoundResults({
         ),
       )
     } else {
-      await advanceCategoriesRound(room.code, room.roundNumber, getRandomPrompt())
+      await advanceCategoriesRound(room.code, room.roundNumber, getRandomPrompt(prompt))
     }
   }
 
@@ -331,7 +331,7 @@ function RoundResults({
   async function rematch() {
     setAdvancing(true)
     try {
-      await resetCategoriesForRematch(room.code, getRandomPrompt())
+      await resetCategoriesForRematch(room.code, getRandomPrompt(prompt))
     } finally {
       setAdvancing(false)
     }

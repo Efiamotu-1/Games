@@ -1,5 +1,5 @@
 import { supabase } from '../../shared/supabase'
-import type { CategoryPrompt } from './wordBank'
+import { normalizeAnswer, type CategoryPrompt } from './wordBank'
 import type { CategoriesSubmission } from './types'
 
 const START_COUNTDOWN_SECONDS = 3
@@ -130,14 +130,14 @@ export async function scoreCategoriesRound(
   const validAnswerCounts = new Map<string, number>()
   for (const s of submissions) {
     if (!s.isValid) continue
-    const key = s.answer.trim().toLowerCase()
+    const key = normalizeAnswer(s.answer)
     validAnswerCounts.set(key, (validAnswerCounts.get(key) ?? 0) + 1)
   }
 
   const fastest = fastestValid(submissions)
 
   const updates = submissions.map((s) => {
-    const key = s.answer.trim().toLowerCase()
+    const key = normalizeAnswer(s.answer)
     const isUnique = s.isValid ? (validAnswerCounts.get(key) ?? 0) === 1 : true
     const score = s.isValid ? 1 + (isUnique ? 1 : 0) + (s.playerId === fastest?.playerId ? 1 : 0) : 0
     return supabase
