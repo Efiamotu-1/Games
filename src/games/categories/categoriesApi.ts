@@ -51,12 +51,21 @@ export async function advanceCategoriesRound(
     })
     .eq('code', code)
     .eq('round_number', expectedRound)
+    .eq('status', 'in-game')
   if (error) throw error
 }
 
-export async function finishCategoriesGame(code: string): Promise<void> {
-  const { error } = await supabase.from('rooms').update({ status: 'finished' }).eq('code', code)
+/** Ends the game. Returns false if another client already did, so only one of them records the results. */
+export async function finishCategoriesGame(code: string, expectedRound: number): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('rooms')
+    .update({ status: 'finished' })
+    .eq('code', code)
+    .eq('round_number', expectedRound)
+    .eq('status', 'in-game')
+    .select('code')
   if (error) throw error
+  return !!data && data.length > 0
 }
 
 export function resetCategoriesForRematch(code: string, prompt: CategoryPrompt): Promise<void> {
@@ -69,6 +78,7 @@ export async function submitCategoriesAnswer(
   roundNumber: number,
   answer: string,
   isValid: boolean,
+  submittedAt: number,
 ): Promise<void> {
   const { error } = await supabase.from('categories_submissions').upsert({
     room_code: roomCode,
@@ -79,7 +89,7 @@ export async function submitCategoriesAnswer(
     is_unique: true,
     score: 0,
     submitted: true,
-    submitted_at: new Date().toISOString(),
+    submitted_at: new Date(submittedAt).toISOString(),
     updated_at: new Date().toISOString(),
   })
   if (error) throw error
@@ -102,9 +112,16 @@ export async function submitCategoriesTimeout(roomCode: string, playerId: string
   if (error) throw error
 }
 
+/** The valid answer that arrived first. Ties go by player id, so every client picks the same one. */
+export function fastestValid(submissions: CategoriesSubmission[]): CategoriesSubmission | null {
+  const valid = submissions.filter((s) => s.isValid)
+  valid.sort((a, b) => (a.submittedAt ?? Infinity) - (b.submittedAt ?? Infinity) || (a.playerId < b.playerId ? -1 : 1))
+  return valid[0] ?? null
+}
+
 /**
- * Scores a completed round: an answer earns a point if it's valid and no other
- * player in the room submitted the exact same (case-insensitive) answer this round.
+ * Scores a completed round. Every valid answer earns a point, with one bonus point if nobody else typed the same
+ * word and another for the fastest valid answer.
  */
 export async function scoreCategoriesRound(
   roundNumber: number,
@@ -117,10 +134,12 @@ export async function scoreCategoriesRound(
     validAnswerCounts.set(key, (validAnswerCounts.get(key) ?? 0) + 1)
   }
 
+  const fastest = fastestValid(submissions)
+
   const updates = submissions.map((s) => {
     const key = s.answer.trim().toLowerCase()
     const isUnique = s.isValid ? (validAnswerCounts.get(key) ?? 0) === 1 : true
-    const score = s.isValid && isUnique ? 1 : 0
+    const score = s.isValid ? 1 + (isUnique ? 1 : 0) + (s.playerId === fastest?.playerId ? 1 : 0) : 0
     return supabase
       .from('categories_submissions')
       .update({ is_unique: isUnique, score, scored: true })

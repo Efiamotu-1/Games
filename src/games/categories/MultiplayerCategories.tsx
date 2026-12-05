@@ -8,6 +8,7 @@ import { ShowChat } from '../../arcade/chatSlot'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
 import {
   advanceCategoriesRound,
+  fastestValid,
   finishCategoriesGame,
   resetCategoriesForRematch,
   scoreCategoriesRound,
@@ -18,7 +19,13 @@ import { useCategoriesSubmissions } from './useCategoriesSubmissions'
 import { getRandomPrompt, isValidAnswer, pickHintWord, wordsFor, type CategoryPrompt } from './wordBank'
 import { ROUND_SECONDS, toCategoriesMode } from './types'
 
-const HINT_DELAY_SECONDS = 15
+/** The hint opens with one letter, then fills in until only the last letter is missing. */
+const HINT_START_SECONDS = 8
+const HINT_FULL_SECONDS = 26
+/** How long the round results stay up before the game moves on by itself. */
+const RESULTS_SECONDS = 7
+/** The host's device moves the game on; everyone else steps in this much later if it hasn't. */
+const FALLBACK_SECONDS = 3
 
 interface MultiplayerCategoriesProps {
   room: Room
@@ -69,8 +76,10 @@ function RoundScreen({
   const [answer, setAnswer] = useState('')
   const answerRef = useRef('')
   const [hintWord] = useState(() => pickHintWord(prompt.category, prompt.letter))
-  const showHint = remaining <= ROUND_SECONDS - HINT_DELAY_SECONDS
+  const elapsed = ROUND_SECONDS - remaining
   const submitted = useRef(false)
+  // When the answer box appeared on this device, for timing the answer without trusting the device's clock.
+  const [shownAt] = useState(() => performance.now())
   const scoringStarted = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const submissions = useCategoriesSubmissions(room.code)
@@ -107,7 +116,9 @@ function RoundScreen({
     const valid = isValidAnswer(prompt.category, prompt.letter, currentAnswer)
     try {
       if (currentAnswer.trim()) {
-        await submitCategoriesAnswer(room.code, selfId, roundNumber, currentAnswer.trim(), valid)
+        // Round start plus this player's own thinking time, so a fast or slow device clock doesn't decide who was first.
+        const answeredAt = startedAt + (performance.now() - shownAt)
+        await submitCategoriesAnswer(room.code, selfId, roundNumber, currentAnswer.trim(), valid, answeredAt)
       } else {
         await submitCategoriesTimeout(room.code, selfId, roundNumber)
       }
@@ -157,8 +168,7 @@ function RoundScreen({
         {roundNumber === 1 && (
           <p className="text-center text-sm text-neutral-400 bg-neutral-900/60 border border-neutral-800 rounded-xl px-4 py-3">
             Type a real <span className="text-neutral-200 font-medium">{prompt.category.toLowerCase()}</span> that starts with the
-            letter shown. Fastest valid, unique answer scores — if someone else types the exact same word, neither of you gets the
-            point.
+            letter shown. A valid answer scores 1 point, plus 1 if nobody else typed the same word, plus 1 for being the fastest.
           </p>
         )}
 
@@ -168,15 +178,7 @@ function RoundScreen({
           <p className={`text-2xl font-semibold ${remaining <= 10 ? 'text-rose-400' : 'text-neutral-300'}`}>
             {remaining.toFixed(1)}s
           </p>
-          {showHint && hintWord && (
-            <p className="text-xs text-neutral-500 animate-pop-in">
-              Stuck? One valid answer looks like:{' '}
-              <span className="tracking-[0.3em] font-mono-test text-neutral-300">
-                {[hintWord[0].toUpperCase(), ...Array(hintWord.replace(/\s/g, '').length - 1).fill('_')].join(' ')}
-              </span>{' '}
-              ({hintWord.replace(/\s/g, '').length} letters)
-            </p>
-          )}
+          {elapsed >= HINT_START_SECONDS && hintWord && <Hint word={hintWord} elapsed={elapsed} />}
         </div>
 
         <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 space-y-3">
@@ -228,6 +230,25 @@ function RoundScreen({
   )
 }
 
+function Hint({ word, elapsed }: { word: string; elapsed: number }) {
+  const length = word.replace(/\s/g, '').length
+  const progress = Math.min(1, (elapsed - HINT_START_SECONDS) / (HINT_FULL_SECONDS - HINT_START_SECONDS))
+  const revealed = Math.min(length - 1, 1 + Math.floor(progress * Math.max(0, length - 2)))
+  let position = 0
+  const shown = [...word].map((char) => {
+    if (char === ' ') return '\u00a0'
+    const index = position++
+    if (index >= revealed) return '_'
+    return index === 0 ? char.toUpperCase() : char
+  })
+  return (
+    <p className="text-xs text-neutral-500 animate-pop-in">
+      Stuck? One valid answer looks like:{' '}
+      <span className="tracking-[0.3em] font-mono-test text-base text-neutral-200">{shown.join(' ')}</span> ({length} letters)
+    </p>
+  )
+}
+
 function RoundResults({
   room,
   prompt,
@@ -248,39 +269,59 @@ function RoundResults({
   const self = room.players.find((p) => p.id === selfId)
   const isHost = self?.isHost ?? false
   const [advancing, setAdvancing] = useState(false)
+  const [nextIn, setNextIn] = useState(RESULTS_SECONDS)
 
   const totals = room.players.map((p) => ({
     player: p,
     total: allSubmissions.filter((s) => s.playerId === p.id).reduce((sum, s) => sum + s.score, 0),
   }))
   const ranked = [...totals].sort((a, b) => b.total - a.total)
+  const fastestId = fastestValid(roundSubmissions)?.playerId
 
   async function next() {
-    setAdvancing(true)
-    try {
-      if (isLastRound) {
-        const finalRanked = [...totals].sort((a, b) => b.total - a.total)
-        await Promise.all(
-          finalRanked.map((r, i) =>
-            saveCategoriesLeaderboardEntry({
-              roomCode: room.code,
-              gameId: room.gameId,
-              playerId: r.player.id,
-              nickname: r.player.nickname,
-              placement: i + 1,
-              roundsPlayed: mode.totalRounds,
-              mode: room.mode,
-            }).catch(() => {}),
-          ),
-        )
-        await finishCategoriesGame(room.code)
-      } else {
-        await advanceCategoriesRound(room.code, room.roundNumber, getRandomPrompt())
-      }
-    } finally {
-      setAdvancing(false)
+    if (isLastRound) {
+      const won = await finishCategoriesGame(room.code, room.roundNumber)
+      if (!won) return
+      await Promise.all(
+        ranked.map((r, i) =>
+          saveCategoriesLeaderboardEntry({
+            roomCode: room.code,
+            gameId: room.gameId,
+            playerId: r.player.id,
+            nickname: r.player.nickname,
+            placement: i + 1,
+            roundsPlayed: mode.totalRounds,
+            mode: room.mode,
+          }).catch(() => {}),
+        ),
+      )
+    } else {
+      await advanceCategoriesRound(room.code, room.roundNumber, getRandomPrompt())
     }
   }
+
+  const nextRef = useRef(next)
+  useEffect(() => {
+    nextRef.current = next
+  })
+
+  // The game moves on by itself. The round guard in the API means only the first client to try has any effect.
+  useEffect(() => {
+    if (room.status !== 'in-game') return
+    const shownAt = Date.now()
+    let moving = false
+    const interval = setInterval(() => {
+      const waited = (Date.now() - shownAt) / 1000
+      setNextIn(Math.max(0, Math.ceil(RESULTS_SECONDS - waited)))
+      if (moving || waited < RESULTS_SECONDS + (isHost ? 0 : FALLBACK_SECONDS)) return
+      moving = true
+      // If it fails, the next tick tries again.
+      nextRef.current().catch(() => {
+        moving = false
+      })
+    }, 250)
+    return () => clearInterval(interval)
+  }, [room.status, room.roundNumber, isHost])
 
   function handleExit() {
     leaveRoom(selfId).catch(() => {})
@@ -384,11 +425,12 @@ function RoundResults({
                   <p className="text-xs text-neutral-500 truncate">
                     {s?.answer ? `"${s.answer}"` : 'No answer'}
                     {s?.answer && !s.isValid && ' · not valid'}
-                    {s?.answer && s.isValid && !s.isUnique && ' · not unique'}
+                    {s?.answer && s.isValid && s.isUnique && ' · unique +1'}
+                    {s?.answer && s.isValid && p.id === fastestId && ' · fastest +1'}
                   </p>
                 </div>
                 <span className={`text-sm font-semibold shrink-0 ml-3 ${s?.score ? 'text-emerald-400' : 'text-neutral-600'}`}>
-                  {s?.score ? '+1' : '+0'}
+                  +{s?.score ?? 0}
                 </span>
               </div>
             )
@@ -404,16 +446,9 @@ function RoundResults({
           </div>
         )}
 
-        {isHost && (
-          <button
-            onClick={next}
-            disabled={advancing}
-            className="w-full py-4 rounded-2xl bg-violet-500 hover:bg-violet-400 disabled:opacity-40 transition-colors text-white font-semibold text-lg shadow-[0_8px_30px_-8px_rgba(167,139,250,0.6)]"
-          >
-            {advancing ? 'Loading…' : isLastRound ? 'See Final Results' : 'Next Round'}
-          </button>
-        )}
-        {!isHost && <p className="text-center text-sm text-neutral-500">Waiting for host to continue…</p>}
+        <p className="text-center text-sm text-neutral-500">
+          {isLastRound ? 'Final results' : 'Next round'} {nextIn > 0 ? `in ${nextIn}s` : 'now…'}
+        </p>
       </main>
     </div>
   )
