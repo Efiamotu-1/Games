@@ -76,12 +76,29 @@ const SUBTOPICS: Record<string, string[]> = {
     'authors and their pen names', 'famous characters', 'first lines and famous quotes', 'literary awards and movements',
     'grammar, words and etymology', 'languages of the world', 'journalism and newspapers', 'plays and playwrights',
   ],
+  Nigeria: [
+    'pre-colonial kingdoms and empires of Nigeria', 'colonial Nigeria and independence', 'Nigerian political history since 1960',
+    'the Nigerian Civil War', 'states and state capitals', 'cities and landmarks', 'rivers, mountains and natural features',
+    'wildlife and national parks', 'ethnic groups and their traditions', 'Nigerian languages and proverbs', 'Nigerian Pidgin and slang',
+    'food and drinks', 'festivals', 'traditional dress and crafts', 'ancient art such as Nok, Ife and Benin works',
+    'afrobeat and afrobeats', 'highlife, juju, fuji and other music', 'Nollywood', 'Nigerian television and comedy',
+    'Nigerian literature and authors', 'football and the Super Eagles', 'Nigerian athletes in other sports',
+    'economy, oil and natural resources', 'Nigerian businesses and entrepreneurs', 'currency and national symbols',
+    'government and the constitution', 'education and universities', 'famous Nigerians in science and the arts',
+  ],
 }
 
 /** Extra variety: each subtopic is nudged towards one of these so questions don't all centre on the same places and times. */
 const ANGLES = [
   'Africa', 'Asia', 'Europe', 'North America', 'South America', 'the Middle East', 'Oceania',
   'the ancient world', 'the medieval period', 'the 1800s', 'the 1900s', 'the 2000s', 'women in this field', 'record-breakers and firsts',
+  'surprising or little-known facts', 'everyday life', 'no particular angle',
+]
+
+/** The world-wide regions above don't fit a single-country category, so Nigeria gets its own. */
+const NIGERIA_ANGLES = [
+  'the North West', 'the North East', 'the North Central', 'the South West', 'the South East', 'the South South', 'Lagos',
+  'the pre-colonial period', 'the colonial period', 'the 1960s to 1990s', 'the 2000s', 'women in this field', 'record-breakers and firsts',
   'surprising or little-known facts', 'everyday life', 'no particular angle',
 ]
 
@@ -219,7 +236,7 @@ async function generateCategory(category: string, subtopics: string[]): Promise<
     .order('created_at', { ascending: false })
     .limit(300)
 
-  const jobs = shuffle(ANGLES).slice(0, subtopics.length)
+  const jobs = shuffle(category === 'Nigeria' ? NIGERIA_ANGLES : ANGLES).slice(0, subtopics.length)
   const plan = subtopics
     .map((subtopic, i) => {
       const done = ((covered ?? []) as { subtopic: string; subject: string }[])
@@ -231,7 +248,7 @@ async function generateCategory(category: string, subtopics: string[]): Promise<
     .join('\n')
 
   const { questions } = await askJson<{ questions: Generated[] }>(
-    `Write fresh trivia questions for a party game that people play to learn. Category: ${category}.
+    `Write fresh trivia questions for a party game that people play to learn. Category: ${category}.${category === 'Nigeria' ? ' Every question must be specifically about Nigeria or Nigerians.' : ''}
 
 For EACH subtopic below write exactly 2 questions: one "normal" (most adults could get about half right) and one "expert" (hard, for enthusiasts). The two must be about different subjects.
 

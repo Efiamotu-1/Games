@@ -34,6 +34,7 @@ export const CATEGORIES: string[] = [
   'Sports',
   'Pop Culture',
   'Literature',
+  'Nigeria',
 ]
 
 export type Difficulty = 'mixed' | 'normal' | 'expert'

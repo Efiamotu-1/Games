@@ -22,11 +22,17 @@ const CATEGORIES = [
   'Sports',
   'Pop Culture',
   'Literature',
+  'Nigeria',
 ]
+/** Extra instructions for categories whose name alone doesn't say enough. */
+const CATEGORY_BRIEFS: Record<string, string> = {
+  Nigeria:
+    'Every question must be specifically about Nigeria: its history, geography, states and cities, peoples and languages, politics, economy, food, culture, music, Nollywood, literature, sport and famous Nigerians. Never ask about another country unless the question is about its connection to Nigeria.',
+}
 // The trivia day starts at midnight in this time zone (Lagos has no daylight saving).
 const TIME_ZONE = 'Africa/Lagos'
 const dateIn = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(date) // YYYY-MM-DD
-const PER_LEVEL = 10 // questions per category per difficulty, so 160 a day
+const PER_LEVEL = 10 // questions per category per difficulty, so 180 a day
 
 interface Generated {
   difficulty: 'normal' | 'expert'
@@ -124,7 +130,7 @@ function isValid(q: Generated): boolean {
 
 async function generateCategory(category: string, day: string, avoid: string[]): Promise<Generated[]> {
   const { questions } = await askJson<{ questions: Generated[] }>(
-    `Write fresh trivia questions for a fast party game. Category: ${category}. Quiz date: ${day}.
+    `Write fresh trivia questions for a fast party game. Category: ${category}. Quiz date: ${day}.${CATEGORY_BRIEFS[category] ? `\n${CATEGORY_BRIEFS[category]}` : ''}
 
 Write exactly ${PER_LEVEL} "normal" questions (most adults could get about half right) and ${PER_LEVEL} "expert" questions (hard, for enthusiasts).
 Every question has one correct answer and exactly 3 plausible but clearly wrong answers.

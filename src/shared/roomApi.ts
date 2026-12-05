@@ -200,7 +200,16 @@ export async function finishTournament(code: string): Promise<void> {
   if (error) throw error
 }
 
+let reloading = false
+
+/** Reloads the page without giving up this player's place in the room, which closing the page normally does. */
+export function reloadKeepingSeat(): void {
+  reloading = true
+  window.location.reload()
+}
+
 export async function leaveRoom(playerId: string): Promise<void> {
+  if (reloading) return
   const { error } = await supabase.from('room_players').delete().eq('id', playerId)
   if (error) throw error
 }

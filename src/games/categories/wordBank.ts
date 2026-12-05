@@ -1,6 +1,8 @@
 export interface CategoryPrompt {
   category: string
   letter: string
+  /** The word the hint spells out. Chosen with the prompt, so every player gets the same hint. */
+  hint?: string
   /** Prompts this room has already had, as "category|letter". */
   used?: string[]
 }
@@ -120,7 +122,7 @@ export const WORD_BANK: Record<string, string[]> = {
     'american football', 'archery', 'arm wrestling', 'athletics', 'ayo', 'badminton', 'baseball', 'basketball',
     'billiards', 'bowling', 'boxing', 'cards', 'checkers', 'chess', 'cricket', 'curling', 'cycling', 'darts',
     'diving', 'dodgeball', 'dominoes', 'draughts', 'equestrian', 'esports', 'fencing', 'football', 'formula one',
-    'frisbee', 'futsal', 'go', 'golf', 'gymnastics', 'handball', 'hide and seek', 'high jump', 'hockey', 'hurdles',
+    'frisbee', 'futsal', 'go', 'golf', 'gymnastics', 'handball', 'hide and seek', 'high jump', 'hockey', 'horse racing', 'horse riding', 'hurdles',
     'ice hockey', 'ice skating', 'javelin', 'jenga', 'jiu jitsu', 'judo', 'kabaddi', 'karate', 'kayaking',
     'kickboxing', 'lacrosse', 'long jump', 'ludo', 'luge', 'mahjong', 'marathon', 'monopoly', 'motocross', 'netball',
     'ninjutsu', 'olympics', 'orienteering', 'paintball', 'ping pong', 'poker', 'pole vault', 'polo', 'puzzle',
@@ -212,7 +214,9 @@ export function getRandomPrompt(previous?: CategoryPrompt): CategoryPrompt {
   const others = categories.filter((c) => c !== previous?.category)
   const category = pickOne(others.length > 0 ? others : categories)
   const prompt = pickOne(pool.filter((p) => p.category === category))
-  return { ...prompt, used: [...used, keyOf(prompt)] }
+  // Without a leading "the", so the hint starts with the round's letter.
+  const hint = pickOne(wordsFor(prompt.category, prompt.letter)).replace(/^the /, '')
+  return { ...prompt, hint, used: [...used, keyOf(prompt)] }
 }
 
 function pickOne<T>(items: T[]): T {
@@ -243,10 +247,7 @@ export function wordsFor(category: string, letter: string): string[] {
   return bank.filter((word) => word.replace(/^the /, '')[0].toUpperCase() === letter.toUpperCase())
 }
 
-/** A random word from this round's valid pool, used to build a length hint without spoiling which word it is. */
-export function pickHintWord(category: string, letter: string): string | null {
-  const words = wordsFor(category, letter)
-  if (words.length === 0) return null
-  // Without a leading "the", so the hint starts with the round's letter.
-  return pickOne(words).replace(/^the /, '')
+/** The word to hint at. A round started without one falls back to the first match, which is the same everywhere. */
+export function hintFor(prompt: CategoryPrompt): string | null {
+  return prompt.hint ?? wordsFor(prompt.category, prompt.letter)[0]?.replace(/^the /, '') ?? null
 }

@@ -16,7 +16,7 @@ import {
   submitCategoriesTimeout,
 } from './categoriesApi'
 import { useCategoriesSubmissions } from './useCategoriesSubmissions'
-import { getRandomPrompt, isValidAnswer, pickHintWord, wordsFor, type CategoryPrompt } from './wordBank'
+import { getRandomPrompt, hintFor, isValidAnswer, wordsFor, type CategoryPrompt } from './wordBank'
 import { ROUND_SECONDS, toCategoriesMode } from './types'
 
 /** The hint opens with one letter, then fills in until only the last letter is missing. */
@@ -75,7 +75,7 @@ function RoundScreen({
   const [remaining, setRemaining] = useState(ROUND_SECONDS)
   const [answer, setAnswer] = useState('')
   const answerRef = useRef('')
-  const [hintWord] = useState(() => pickHintWord(prompt.category, prompt.letter))
+  const hintWord = hintFor(prompt)
   const elapsed = ROUND_SECONDS - remaining
   const submitted = useRef(false)
   // When the answer box appeared on this device, for timing the answer without trusting the device's clock.
@@ -174,14 +174,20 @@ function RoundScreen({
 
         <div className="text-center space-y-3">
           <p className="text-xs uppercase tracking-widest text-neutral-500">{prompt.category}</p>
-          <p className="text-6xl font-bold tracking-widest text-violet-300">{prompt.letter}</p>
+          <p className="text-5xl sm:text-6xl font-bold tracking-widest text-violet-300">{prompt.letter}</p>
           <p className={`text-2xl font-semibold ${remaining <= 10 ? 'text-rose-400' : 'text-neutral-300'}`}>
             {remaining.toFixed(1)}s
           </p>
-          {elapsed >= HINT_START_SECONDS && hintWord && <Hint word={hintWord} elapsed={elapsed} />}
         </div>
 
         <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 space-y-3">
+          {/* Right above the answer box, so it stays in view when a phone keyboard is open */}
+          {hintWord &&
+            (elapsed >= HINT_START_SECONDS ? (
+              <Hint word={hintWord} elapsed={elapsed} />
+            ) : (
+              <p className="text-center text-xs text-neutral-600">Hint in {Math.ceil(HINT_START_SECONDS - elapsed)}s</p>
+            ))}
           <input
             ref={inputRef}
             value={answer}
@@ -210,7 +216,7 @@ function RoundScreen({
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 pb-24">
           {room.players.map((p) => {
             const hasSubmitted = roundSubmissions.find((s) => s.playerId === p.id)?.submitted
             return (
@@ -235,17 +241,25 @@ function Hint({ word, elapsed }: { word: string; elapsed: number }) {
   const progress = Math.min(1, (elapsed - HINT_START_SECONDS) / (HINT_FULL_SECONDS - HINT_START_SECONDS))
   const revealed = Math.min(length - 1, 1 + Math.floor(progress * Math.max(0, length - 2)))
   let position = 0
-  const shown = [...word].map((char) => {
-    if (char === ' ') return '\u00a0'
-    const index = position++
-    if (index >= revealed) return '_'
-    return index === 0 ? char.toUpperCase() : char
-  })
+  const words = word.split(' ').map((part) =>
+    [...part].map((char) => {
+      const index = position++
+      if (index >= revealed) return '_'
+      return index === 0 ? char.toUpperCase() : char
+    }),
+  )
   return (
-    <p className="text-xs text-neutral-500 animate-pop-in">
-      Stuck? One valid answer looks like:{' '}
-      <span className="tracking-[0.3em] font-mono-test text-base text-neutral-200">{shown.join(' ')}</span> ({length} letters)
-    </p>
+    <div className="space-y-1 text-center animate-pop-in">
+      <p className="text-xs text-neutral-500">Stuck? One valid answer ({length} letters):</p>
+      {/* Each word stays on one line; only whole words wrap */}
+      <p className="flex flex-wrap justify-center gap-x-5 gap-y-1 font-mono-test text-lg font-semibold text-amber-200">
+        {words.map((letters, i) => (
+          <span key={i} className="whitespace-nowrap">
+            {letters.join(' ')}
+          </span>
+        ))}
+      </p>
+    </div>
   )
 }
 

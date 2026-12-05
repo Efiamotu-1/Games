@@ -8,6 +8,7 @@ import { getOrCreatePlayerId } from './shared/identity'
 import RoomChat from './arcade/RoomChat'
 import VoicePanel from './arcade/VoicePanel'
 import WaitingToJoin from './arcade/WaitingToJoin'
+import UpdateBanner from './arcade/UpdateBanner'
 import { leaveVoice } from './shared/voice'
 import DesktopOnly from './arcade/DesktopOnly'
 import { ChatSlotContext } from './arcade/chatSlotContext'
@@ -44,15 +45,18 @@ export default function App() {
     }
     if (game.desktopOnly && isTouchOnly()) return <DesktopOnly name={game.name} onExit={goHome} />
     return (
-      <LobbyScreen
-        game={game}
-        prefillRoomCode={route.roomCode}
-        onRoomReady={(roomCode) =>
-          navigate({ name: 'lobby', gameId: game.id, roomCode }, { replace: true })
-        }
-        onStart={(roomCode) => navigate({ name: 'play', gameId: game.id, roomCode })}
-        onExit={goHome}
-      />
+      <>
+        <UpdateBanner />
+        <LobbyScreen
+          game={game}
+          prefillRoomCode={route.roomCode}
+          onRoomReady={(roomCode) =>
+            navigate({ name: 'lobby', gameId: game.id, roomCode }, { replace: true })
+          }
+          onStart={(roomCode) => navigate({ name: 'play', gameId: game.id, roomCode })}
+          onExit={goHome}
+        />
+      </>
     )
   }
 
@@ -66,10 +70,13 @@ export default function App() {
   }
 
   return (
-    <HomeScreen
-      onPlaySolo={(gameId) => navigate({ name: 'solo', gameId })}
-      onPlayWithFriends={(gameId) => navigate({ name: 'lobby', gameId, roomCode: null })}
-    />
+    <>
+      <UpdateBanner />
+      <HomeScreen
+        onPlaySolo={(gameId) => navigate({ name: 'solo', gameId })}
+        onPlayWithFriends={(gameId) => navigate({ name: 'lobby', gameId, roomCode: null })}
+      />
+    </>
   )
 }
 
@@ -110,6 +117,7 @@ function PlayScreen({ gameId, roomCode, onExit, onBackToLobby }: { gameId: strin
   if (waiting) {
     return (
       <>
+        <UpdateBanner />
         <WaitingToJoin room={room} gameName={game.name} selfId={selfId} onExit={onExit} />
         <RoomChat room={room} selfId={selfId} />
         <VoicePanel room={room} selfId={selfId} />
@@ -120,6 +128,8 @@ function PlayScreen({ gameId, roomCode, onExit, onBackToLobby }: { gameId: strin
   const MultiplayerComponent = game.multiplayerComponent
   return (
     <ChatSlotContext.Provider value={requestChat}>
+      {/* Not during play: reloading then would lose the round in progress */}
+      {room.status === 'finished' && <UpdateBanner />}
       <Suspense fallback={<LoadingScreen />}>
         <MultiplayerComponent room={playing} selfId={selfId} onExit={onExit} />
       </Suspense>

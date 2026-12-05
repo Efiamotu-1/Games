@@ -35,7 +35,7 @@ create extension if not exists pg_net;
 
 do $$
 declare
-  cats text[] := array['Science','History','Geography','Mathematics','Technology','Sports','Pop Culture','Literature'];
+  cats text[] := array['Science','History','Geography','Mathematics','Technology','Sports','Pop Culture','Literature','Nigeria'];
   i int;
 begin
   for i in 1..array_length(cats, 1) loop
