@@ -8,8 +8,22 @@ function futureStartTime(): string {
   return new Date(Date.now() + START_COUNTDOWN_SECONDS * 1000).toISOString()
 }
 
+/**
+ * Wipes the previous game's answers. Rows are reset rather than deleted: the table has no delete policy, so a
+ * delete silently removes nothing, and the old answers would make the new game look already played.
+ */
+async function clearCategoriesSubmissions(code: string): Promise<void> {
+  const { error } = await supabase
+    .from('categories_submissions')
+    .update({ answer: '', is_valid: false, is_unique: true, score: 0, scored: false, submitted: false, submitted_at: null })
+    .eq('room_code', code)
+  if (error) throw error
+}
+
 /** Starts round 1: sets the room in-game with the first prompt and a synced countdown. */
 export async function startCategoriesRound(code: string, prompt: CategoryPrompt): Promise<void> {
+  // Clear first, so nobody can see the old answers once the new round is live.
+  await clearCategoriesSubmissions(code)
   const { error } = await supabase
     .from('rooms')
     .update({
@@ -45,15 +59,8 @@ export async function finishCategoriesGame(code: string): Promise<void> {
   if (error) throw error
 }
 
-export async function resetCategoriesForRematch(code: string, prompt: CategoryPrompt): Promise<void> {
-  const { error: roomError } = await supabase
-    .from('rooms')
-    .update({ status: 'in-game', round_payload: prompt, started_at: futureStartTime(), round_number: 1 })
-    .eq('code', code)
-  if (roomError) throw roomError
-
-  const { error: subsError } = await supabase.from('categories_submissions').delete().eq('room_code', code)
-  if (subsError) throw subsError
+export function resetCategoriesForRematch(code: string, prompt: CategoryPrompt): Promise<void> {
+  return startCategoriesRound(code, prompt)
 }
 
 export async function submitCategoriesAnswer(

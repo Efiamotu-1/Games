@@ -251,7 +251,6 @@ export async function returnRoomToLobby(code: string): Promise<void> {
   const { error: readyError } = await supabase.from('room_players').update({ ready: false }).eq('room_code', code).eq('is_host', false)
   if (readyError) throw readyError
 
-  // Clear the finished game's leftovers. The lobby no longer needs them, and a new game starts from scratch.
+  // Clear the finished game's leftovers. Categories resets its own answers when the next game starts.
   await supabase.from('race_progress').delete().eq('room_code', code)
-  await supabase.from('categories_submissions').delete().eq('room_code', code)
 }

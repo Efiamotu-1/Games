@@ -90,7 +90,7 @@ function RoundScreen({
   }, [])
 
   useEffect(() => {
-    if (submitted.current) return
+    if (submitted.current || room.status === 'finished') return
     const interval = setInterval(() => {
       const left = ROUND_SECONDS - (Date.now() - startedAt) / 1000
       setRemaining(Math.max(0, left))
@@ -98,7 +98,7 @@ function RoundScreen({
     }, 100)
     return () => clearInterval(interval)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startedAt])
+  }, [startedAt, room.status])
 
   async function submit() {
     if (submitted.current) return
@@ -126,7 +126,8 @@ function RoundScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allSubmitted])
 
-  if (allSubmitted && roundScored) {
+  // A finished game stays on the results, even while a rematch is clearing the old answers.
+  if (room.status === 'finished' || (allSubmitted && roundScored)) {
     return (
       <RoundResults room={room} prompt={prompt} roundSubmissions={roundSubmissions} allSubmissions={submissions} selfId={selfId} onExit={onExit} />
     )
