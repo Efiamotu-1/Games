@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../games/registry'
 import { getOrCreatePlayerId, savePlayerId, clearPlayerId, newPlayerId } from '../shared/identity'
-import { createRoomOnServer, joinRoomOnServer, leaveRoom, setPlayerReady, setRoomMode } from '../shared/roomApi'
+import { createRoomOnServer, joinRoomOnServer, leaveRoom, removePlayer, setPlayerReady, setRoomMode } from '../shared/roomApi'
 import { useRoom } from '../shared/useRoom'
 import RoomLeaderboard from './RoomLeaderboard'
 import RoomChat from './RoomChat'
 import VoicePanel from './VoicePanel'
+import { leaveVoice } from '../shared/voice'
 
 interface LobbyScreenProps {
   game: GameDefinition
@@ -40,6 +41,20 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
 
   const alreadyJoined = !!room && !!selfId && room.players.some((p) => p.id === selfId)
 
+  // Having been in the room and no longer being in it means the host removed this player.
+  const wasJoined = useRef(false)
+  const [removed, setRemoved] = useState(false)
+  useEffect(() => {
+    if (alreadyJoined) {
+      wasJoined.current = true
+      setRemoved(false)
+    } else if (room && wasJoined.current) {
+      wasJoined.current = false
+      setRemoved(true)
+      leaveVoice()
+    }
+  }, [room, alreadyJoined])
+
   // Once in the room, follow it into the game. This includes joining one that is already under way.
   const gameStarted = !!room && room.status !== 'lobby'
   useEffect(() => {
@@ -52,6 +67,7 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
       <JoinScreen
         game={game}
         prefillRoomCode={prefillRoomCode}
+        notice={removed ? 'The host removed you from this room.' : null}
         onExit={onExit}
         onCreateRoom={async (nickname) => {
           const id = newPlayerId()
@@ -78,6 +94,16 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
   async function toggleReady() {
     if (!self) return
     await setPlayerReady(self.id, !self.ready)
+  }
+
+  async function remove(playerId: string, nickname: string) {
+    if (!window.confirm(`Remove ${nickname} from the room?`)) return
+    setStartError(null)
+    try {
+      await removePlayer(currentRoom.code, playerId)
+    } catch {
+      setStartError('Could not remove that player. Try again.')
+    }
   }
 
   async function startGame() {
@@ -137,11 +163,20 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
                     </span>
                   )}
                 </div>
-                <span
-                  className={`text-xs font-medium shrink-0 ml-2 ${p.ready ? 'text-emerald-400' : 'text-neutral-500'}`}
-                >
-                  {p.ready ? 'Ready' : 'Not ready'}
-                </span>
+                <div className="flex items-center gap-3 shrink-0 ml-2">
+                  <span className={`text-xs font-medium ${p.ready ? 'text-emerald-400' : 'text-neutral-500'}`}>
+                    {p.ready ? 'Ready' : 'Not ready'}
+                  </span>
+                  {self?.isHost && p.id !== selfId && (
+                    <button
+                      onClick={() => remove(p.id, p.nickname)}
+                      aria-label={`Remove ${p.nickname}`}
+                      className="rounded-lg border border-neutral-700 px-2.5 py-1 text-xs text-neutral-400 transition-colors hover:border-rose-400/60 hover:text-rose-300"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -221,12 +256,14 @@ function InviteLinkButton({ url }: { url: string }) {
 function JoinScreen({
   game,
   prefillRoomCode,
+  notice,
   onCreateRoom,
   onJoinRoom,
   onExit,
 }: {
   game: GameDefinition
   prefillRoomCode: string | null
+  notice: string | null
   onCreateRoom: (nickname: string) => Promise<void>
   onJoinRoom: (code: string, nickname: string) => Promise<void>
   onExit: () => void
@@ -275,7 +312,8 @@ function JoinScreen({
         <div className="text-center space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight">{game.name}</h1>
           <p className="text-neutral-400 text-sm">{game.tagline}</p>
-          {prefillRoomCode && (
+          {notice && <p className="text-sm text-rose-300">{notice}</p>}
+          {prefillRoomCode && !notice && (
             <p className="text-xs text-violet-300 bg-violet-500/10 border border-violet-500/20 rounded-xl px-3 py-2 inline-block">
               You&apos;ve been invited to join room {prefillRoomCode}
             </p>

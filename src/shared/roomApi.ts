@@ -205,6 +205,15 @@ export async function leaveRoom(playerId: string): Promise<void> {
   if (error) throw error
 }
 
+/** The host takes someone out of a lobby. */
+export async function removePlayer(roomCode: string, playerId: string): Promise<void> {
+  await leaveRoom(playerId)
+  // Realtime doesn't reliably announce deletions to a filtered subscription, so touch the room: that tells every
+  // device, including the removed one, to reload the player list.
+  const { error } = await supabase.from('rooms').update({ status: 'lobby' }).eq('code', roomCode).eq('status', 'lobby')
+  if (error) throw error
+}
+
 export async function initRaceProgress(roomCode: string, playerId: string): Promise<void> {
   const { error } = await supabase.from('race_progress').upsert({
     player_id: playerId,
