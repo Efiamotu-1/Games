@@ -2,7 +2,7 @@ import { lazy, type ComponentType } from 'react'
 import TypingWarsGame from './typing-wars/TypingWarsGame'
 import MultiplayerRace from './typing-wars/MultiplayerRace'
 import TypingWarsModePicker from './typing-wars/TypingWarsModePicker'
-import { getRandomPassage } from './typing-wars/passages'
+import { startTypingRace } from './typing-wars/raceStart'
 import { DEFAULT_RACE_MODE } from './typing-wars/types'
 import MultiplayerCategories from './categories/MultiplayerCategories'
 import CategoriesModePicker from './categories/CategoriesModePicker'
@@ -24,7 +24,6 @@ import { startRedLight } from './red-light-bodycam/redLightApi'
 import { newRedLightPayload, type RedLightPayload } from './red-light-bodycam/rules'
 import { startPhantom } from './phantom-witness/phantomApi'
 import { newPhantomPayload, type PhantomPayload } from './phantom-witness/incident'
-import { startRace } from '../shared/roomApi'
 import { isTruthOrDareEnabled } from '../shared/featureFlags'
 import type { Room } from '../shared/types'
 
@@ -78,15 +77,15 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'typing-wars',
     name: 'Typing Wars',
-    tagline: 'Race to type the same passage first.',
+    tagline: 'Race to type the fastest: proverbs, Nigeria, code, tongue twisters and more.',
     minPlayers: 1,
     maxPlayers: 8,
     available: true,
     supportsSolo: true,
     soloComponent: TypingWarsGame,
     multiplayerComponent: MultiplayerRace,
-    getStartPayload: getRandomPassage,
-    startGame: (code, payload) => startRace(code, payload as string),
+    getStartPayload: () => null,
+    startGame: (code) => startTypingRace(code),
     defaultMode: { ...DEFAULT_RACE_MODE },
     modePickerComponent: TypingWarsModePicker,
   },

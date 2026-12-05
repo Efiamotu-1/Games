@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import PassageText from './PassageText'
 
 interface PeekablePassageProps {
   target: string
@@ -16,23 +17,11 @@ export default function PeekablePassage({ target, typed }: PeekablePassageProps)
   return (
     <div className="space-y-2">
       <div
-        className={`relative rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 text-base sm:text-xl leading-relaxed font-mono-test select-none transition-[filter] duration-150 ${
+        className={`relative max-h-[45vh] overflow-y-auto rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 text-base sm:text-xl leading-relaxed font-mono-test select-none transition-[filter] duration-150 ${
           peeking ? '' : 'blur-md'
         }`}
       >
-        {target.split('').map((char, i) => {
-          let cls = 'text-neutral-500'
-          if (i < typed.length) {
-            cls = typed[i] === char ? 'text-emerald-400' : 'text-rose-400 bg-rose-500/15 rounded'
-          } else if (i === typed.length) {
-            cls = 'text-neutral-200 border-b-2 border-violet-400 caret'
-          }
-          return (
-            <span key={i} className={cls}>
-              {char}
-            </span>
-          )
-        })}
+                <PassageText target={target} typed={typed} />
       </div>
       <button
         type="button"

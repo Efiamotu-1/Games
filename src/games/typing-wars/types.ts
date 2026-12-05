@@ -1,8 +1,41 @@
+export const TEXT_TYPES = [
+  { id: 'sentences', label: 'Sentences' },
+  { id: 'words', label: 'Random Words' },
+  { id: 'proverbs', label: 'Proverbs' },
+  { id: 'facts', label: 'Facts' },
+  { id: 'nigeria', label: 'Nigeria' },
+  { id: 'twisters', label: 'Tongue Twisters' },
+  { id: 'numbers', label: 'Numbers & Symbols' },
+  { id: 'code', label: 'Code' },
+  { id: 'mixed', label: 'Surprise Me' },
+] as const
+export type TextType = (typeof TEXT_TYPES)[number]['id']
+
+export const TEXT_LENGTHS = [
+  { id: 'short', label: 'Short', chars: 120 },
+  { id: 'medium', label: 'Medium', chars: 280 },
+  { id: 'long', label: 'Long', chars: 520 },
+  { id: 'marathon', label: 'Marathon', chars: 1000 },
+] as const
+export type TextLength = (typeof TEXT_LENGTHS)[number]['id']
+
+export const DEFAULT_TEXT_TYPE: TextType = 'sentences'
+export const DEFAULT_TEXT_LENGTH: TextLength = 'short'
+
+export const toTextType = (value: unknown): TextType => TEXT_TYPES.find((t) => t.id === value)?.id ?? DEFAULT_TEXT_TYPE
+export const toTextLength = (value: unknown): TextLength =>
+  TEXT_LENGTHS.find((l) => l.id === value)?.id ?? DEFAULT_TEXT_LENGTH
+
 export interface TestConfig {
   noBackspace: boolean
+  /** Missing on attempts saved before text types existed. */
+  textType?: TextType
+  length?: TextLength
 }
 
 export interface RaceMode {
+  textType: TextType
+  length: TextLength
   noBackspace: boolean
   noPeek: boolean
   suddenDeath: boolean
@@ -15,6 +48,8 @@ export const MIN_ROUND_SECONDS = 10
 export const MAX_ROUND_SECONDS = 600
 
 export const DEFAULT_RACE_MODE: RaceMode = {
+  textType: DEFAULT_TEXT_TYPE,
+  length: DEFAULT_TEXT_LENGTH,
   noBackspace: false,
   noPeek: false,
   suddenDeath: false,
@@ -29,6 +64,8 @@ export function toRaceMode(mode: Record<string, unknown>): RaceMode {
       : DEFAULT_ROUND_SECONDS
 
   return {
+    textType: toTextType(mode.textType),
+    length: toTextLength(mode.length),
     noBackspace: mode.noBackspace === true,
     noPeek: mode.noPeek === true,
     suddenDeath: mode.suddenDeath === true,
@@ -79,4 +116,9 @@ export interface AttemptResult {
   correctionAttempts: number
   config: TestConfig
   text: string
+  /** Longest run of correct characters. */
+  bestCombo?: number
+  /** Solo only: the pace raced against, and whether it was beaten. */
+  rivalWpm?: number
+  beatRival?: boolean
 }

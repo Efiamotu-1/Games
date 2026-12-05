@@ -14,7 +14,10 @@ import { useRaceProgress } from '../../shared/useRaceProgress'
 import { saveRaceLeaderboardEntry } from '../../shared/roomLeaderboard'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { ShowChat } from '../../arcade/chatSlot'
-import { getRandomPassage } from './passages'
+import { buildPassage } from './passages'
+import PassageText from './PassageText'
+import LiveStandings from './LiveStandings'
+import { currentCombo, rankFor } from './competitive'
 import { toRaceMode, MODE_INFO, type RaceMode } from './types'
 import EliminationTournament from './EliminationTournament'
 import PeekablePassage from './PeekablePassage'
@@ -263,52 +266,18 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
             <Stat label="Time" value={`${elapsed.toFixed(1)}s`} />
             <Stat label="WPM" value={String(liveWpm)} />
             <Stat label="Accuracy" value={`${liveAccuracy}%`} />
+            <Stat label="Combo" value={`${currentCombo(target, typed)}🔥`} />
           </div>
         </div>
 
-        <div className="space-y-2">
-          {room.players.map((p) => {
-            const pr = progress.find((x) => x.playerId === p.id)
-            const pct = target.length > 0 ? ((pr?.charsTyped ?? 0) / target.length) * 100 : 0
-            const eliminatedPlayer = pr?.result?.eliminated ?? false
-            return (
-              <div key={p.id} className="flex items-center gap-3">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: p.color, boxShadow: `0 0 6px 1px ${p.color}66` }}
-                />
-                <span className="text-xs text-neutral-400 w-20 shrink-0 truncate">{p.nickname}</span>
-                <div className="flex-1 h-1.5 rounded-full bg-neutral-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-150"
-                    style={{ width: `${Math.min(100, pct)}%`, backgroundColor: p.color }}
-                  />
-                </div>
-                <span className="text-xs text-neutral-500 w-10 text-right shrink-0">{pr?.wpm ?? 0}</span>
-                {pr?.finished && <span className="text-xs">{eliminatedPlayer ? '💀' : '🏁'}</span>}
-              </div>
-            )
-          })}
-        </div>
+        <LiveStandings players={room.players} progress={progress} total={target.length} selfId={selfId} />
 
         <div onClick={() => inputRef.current?.focus()} className="cursor-text">
           {mode.noPeek ? (
             <PeekablePassage target={target} typed={typed} />
           ) : (
-            <div className="relative rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 text-base sm:text-xl leading-relaxed font-mono-test select-none">
-              {target.split('').map((char, i) => {
-                let cls = 'text-neutral-500'
-                if (i < typed.length) {
-                  cls = typed[i] === char ? 'text-emerald-400' : 'text-rose-400 bg-rose-500/15 rounded'
-                } else if (i === typed.length) {
-                  cls = 'text-neutral-200 border-b-2 border-violet-400 caret'
-                }
-                return (
-                  <span key={i} className={cls}>
-                    {char}
-                  </span>
-                )
-              })}
+            <div className="relative max-h-[45vh] overflow-y-auto rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 text-base sm:text-xl leading-relaxed font-mono-test select-none">
+                            <PassageText target={target} typed={typed} />
             </div>
           )}
         </div>
@@ -318,6 +287,8 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
           value={typed}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
+          onPaste={(e) => e.preventDefault()}
+          onDrop={(e) => e.preventDefault()}
           onBlur={() => inputRef.current?.focus()}
           className="absolute opacity-0 w-px h-px"
           autoFocus
@@ -391,6 +362,15 @@ function RaceResults({
     ? `${winner?.player.id === selfId ? '🏆 ' : ''}${selfResult.wpm} WPM — ${selfResult.accuracyChar}% accuracy\nTyping Wars · Room ${room.code}`
     : ''
 
+  const winningResult = winner?.progress?.result
+  function gapToWinner(result: { wpm: number; accuracyChar: number }): string {
+    if (!winningResult || winningResult.eliminated) return ''
+    const gap = Math.round(raceScore(winningResult.wpm, winningResult.accuracyChar) - raceScore(result.wpm, result.accuracyChar))
+    return gap > 0 ? ` · ${gap} pts behind` : ''
+  }
+
+  const selfRank = selfResult && !selfResult.eliminated ? rankFor(selfResult.wpm, selfResult.accuracyChar) : null
+
   function copyShare() {
     if (!shareText) return
     navigator.clipboard.writeText(shareText).then(() => {
@@ -402,7 +382,7 @@ function RaceResults({
   async function rematch() {
     setRematching(true)
     try {
-      await resetRoomForRematch(room.code, getRandomPassage())
+      await resetRoomForRematch(room.code, buildPassage(mode.textType, mode.length))
     } finally {
       setRematching(false)
     }
@@ -455,7 +435,7 @@ function RaceResults({
                     {eliminatedPlayer
                       ? `Eliminated · ${r.progress?.result?.accuracyChar ?? 0}% accuracy before mistake`
                       : r.progress?.result
-                        ? `${r.progress.result.wpm} WPM · ${r.progress.result.accuracyChar}% accuracy`
+                        ? `${rankFor(r.progress.result.wpm, r.progress.result.accuracyChar).rank.icon} ${r.progress.result.wpm} WPM · ${r.progress.result.accuracyChar}% accuracy${gapToWinner(r.progress.result)}`
                         : 'Did not finish'}
                   </p>
                 </div>
@@ -469,6 +449,13 @@ function RaceResults({
             <p>Room: {room.code}</p>
             <p>WPM methodology: (correct chars ÷ 5) ÷ elapsed minutes</p>
           </div>
+        )}
+
+        {selfRank && (
+          <p className="text-center text-sm text-neutral-300">
+            {selfRank.rank.icon} You raced at <span className="font-semibold">{selfRank.rank.name}</span> level
+            {selfRank.next && ` · ${selfRank.next.gap} pts to ${selfRank.next.name}`}
+          </p>
         )}
 
         <RoomLeaderboard roomCode={room.code} />

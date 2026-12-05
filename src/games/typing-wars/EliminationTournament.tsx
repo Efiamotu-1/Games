@@ -15,7 +15,10 @@ import { useRaceProgress } from '../../shared/useRaceProgress'
 import { saveTournamentLeaderboardEntry } from '../../shared/roomLeaderboard'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { ShowChat } from '../../arcade/chatSlot'
-import { getRandomPassage } from './passages'
+import { buildPassage } from './passages'
+import PassageText from './PassageText'
+import LiveStandings from './LiveStandings'
+import { currentCombo } from './competitive'
 import { toRaceMode, MODE_INFO, type RaceMode } from './types'
 import PeekablePassage from './PeekablePassage'
 import RaceCountdown, { isCountingDown } from './RaceCountdown'
@@ -240,13 +243,18 @@ function RoundScreen({
           await advanceEliminationRound(room.code, room.roundNumber, nextEliminatedIds, room.passage ?? '')
           await finishTournament(room.code)
         } else {
-          await advanceEliminationRound(room.code, room.roundNumber, nextEliminatedIds, getRandomPassage())
+          await advanceEliminationRound(
+            room.code,
+            room.roundNumber,
+            nextEliminatedIds,
+            buildPassage(mode.textType, mode.length),
+          )
         }
       } catch {
         // Another client already advanced this round — safe to ignore.
       }
     })()
-  }, [timeUp, progress, survivors, room.code, room.eliminatedIds, room.passage, room.roundNumber])
+  }, [timeUp, progress, survivors, room.code, room.eliminatedIds, room.passage, room.roundNumber, mode.textType, mode.length])
 
   const roundResults = [...survivors]
     .map((p) => ({ player: p, progress: progress.find((pr) => pr.playerId === p.id) }))
@@ -321,51 +329,18 @@ function RoundScreen({
             <Stat label="Time left" value={`${Math.ceil(timeLeft)}s`} warn={timeLeft <= 10} />
             <Stat label="WPM" value={String(liveWpm)} />
             <Stat label="Accuracy" value={`${liveAccuracy}%`} />
+            <Stat label="Combo" value={`${currentCombo(target, typed)}🔥`} />
           </div>
         </div>
 
-        <div className="space-y-2">
-          {survivors.map((p) => {
-            const pr = progress.find((x) => x.playerId === p.id)
-            const pct = target.length > 0 ? ((pr?.charsTyped ?? 0) / target.length) * 100 : 0
-            return (
-              <div key={p.id} className="flex items-center gap-3">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: p.color, boxShadow: `0 0 6px 1px ${p.color}66` }}
-                />
-                <span className="text-xs text-neutral-400 w-20 shrink-0 truncate">{p.nickname}</span>
-                <div className="flex-1 h-1.5 rounded-full bg-neutral-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-150"
-                    style={{ width: `${Math.min(100, pct)}%`, backgroundColor: p.color }}
-                  />
-                </div>
-                <span className="text-xs text-neutral-500 w-10 text-right shrink-0">{pr?.wpm ?? 0}</span>
-                {pr?.finished && <span className="text-xs">🏁</span>}
-              </div>
-            )
-          })}
-        </div>
+        <LiveStandings players={survivors} progress={progress} total={target.length} selfId={selfId} />
 
         <div onClick={() => inputRef.current?.focus()} className="cursor-text">
           {mode.noPeek ? (
             <PeekablePassage target={target} typed={typed} />
           ) : (
-            <div className="relative rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 text-base sm:text-xl leading-relaxed font-mono-test select-none">
-              {target.split('').map((char, i) => {
-                let cls = 'text-neutral-500'
-                if (i < typed.length) {
-                  cls = typed[i] === char ? 'text-emerald-400' : 'text-rose-400 bg-rose-500/15 rounded'
-                } else if (i === typed.length) {
-                  cls = 'text-neutral-200 border-b-2 border-violet-400 caret'
-                }
-                return (
-                  <span key={i} className={cls}>
-                    {char}
-                  </span>
-                )
-              })}
+            <div className="relative max-h-[45vh] overflow-y-auto rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 text-base sm:text-xl leading-relaxed font-mono-test select-none">
+                            <PassageText target={target} typed={typed} />
             </div>
           )}
         </div>
@@ -375,6 +350,8 @@ function RoundScreen({
           value={typed}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
+          onPaste={(e) => e.preventDefault()}
+          onDrop={(e) => e.preventDefault()}
           onBlur={() => inputRef.current?.focus()}
           className="absolute opacity-0 w-px h-px"
           autoFocus
@@ -429,28 +406,7 @@ function SpectatorView({
 
       <main className="w-full max-w-3xl flex-1 space-y-6 animate-pop-in">
         <p className="text-center text-2xl">💀 You were eliminated</p>
-        <div className="space-y-2">
-          {survivors.map((p) => {
-            const pr = progress.find((x) => x.playerId === p.id)
-            const pct = target.length > 0 ? ((pr?.charsTyped ?? 0) / target.length) * 100 : 0
-            return (
-              <div key={p.id} className="flex items-center gap-3">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: p.color, boxShadow: `0 0 6px 1px ${p.color}66` }}
-                />
-                <span className="text-xs text-neutral-400 w-20 shrink-0 truncate">{p.nickname}</span>
-                <div className="flex-1 h-1.5 rounded-full bg-neutral-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-150"
-                    style={{ width: `${Math.min(100, pct)}%`, backgroundColor: p.color }}
-                  />
-                </div>
-                <span className="text-xs text-neutral-500 w-10 text-right shrink-0">{pr?.wpm ?? 0}</span>
-              </div>
-            )
-          })}
-        </div>
+        <LiveStandings players={survivors} progress={progress} total={target.length} selfId={selfId} />
         {mode.noPeek && <p className="text-center text-xs text-neutral-600">(Passages stay hidden while spectating)</p>}
       </main>
     </div>
@@ -518,7 +474,8 @@ function TournamentResults({ room, selfId, onExit }: { room: Room; selfId: strin
   async function rematch() {
     setRematching(true)
     try {
-      await resetRoomForRematch(room.code, getRandomPassage())
+      const { textType, length } = toRaceMode(room.mode)
+      await resetRoomForRematch(room.code, buildPassage(textType, length))
     } finally {
       setRematching(false)
     }

@@ -2,6 +2,7 @@ import type { ModePickerProps } from '../registry'
 import type { RaceMode } from './types'
 import { MAX_ROUND_SECONDS, MIN_ROUND_SECONDS, MODE_INFO, toRaceMode } from './types'
 import ModeInfoButton from './ModeInfoButton'
+import TextChooser from './TextChooser'
 
 export default function TypingWarsModePicker({ mode, onChange, disabled }: ModePickerProps) {
   const current: RaceMode = toRaceMode(mode)
@@ -22,6 +23,14 @@ export default function TypingWarsModePicker({ mode, onChange, disabled }: ModeP
 
   return (
     <div className="space-y-3">
+      <TextChooser
+        textType={current.textType}
+        length={current.length}
+        disabled={disabled}
+        onChange={(patch) => {
+          if (!disabled) onChange({ ...current, ...patch })
+        }}
+      />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <ModeToggle
           label={MODE_INFO.noBackspace.label}

@@ -1,21 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { AttemptResult, TestConfig } from './types'
-import { getRandomPassage } from './passages'
+import { TEXT_LENGTHS, TEXT_TYPES, toTextLength, toTextType, type AttemptResult, type TestConfig } from './types'
+import { bestFor, currentCombo, longestCombo, rankFor, winStreak } from './competitive'
+import PassageText from './PassageText'
+import TextChooser, { Chip, ChipRow } from './TextChooser'
+import { buildPassage } from './passages'
 import { scoreAttempt, modeLabel } from './scoring'
 import { loadAttempts, saveAttempt, clearAttempts } from './storage'
 
 type Screen = 'setup' | 'typing' | 'results' | 'history'
 
+/** Who a solo run is raced against: nobody, your own record, or a fixed speed. */
+type Rival = 'off' | 'best' | number
+const RIVAL_SPEEDS = [30, 50, 70, 90, 120]
+/** Raced when "My best" is picked but there is no record yet. */
+const FIRST_RIVAL_WPM = 30
+
 export default function TypingWarsGame({ onExit }: { onExit: () => void }) {
   const [screen, setScreen] = useState<Screen>('setup')
-  const [config, setConfig] = useState<TestConfig>({ noBackspace: false })
+  const [config, setConfig] = useState<TestConfig>({ noBackspace: false, textType: 'sentences', length: 'short' })
+  const [rival, setRival] = useState<Rival>('best')
   const [lastResult, setLastResult] = useState<AttemptResult | null>(null)
   const [attempts, setAttempts] = useState<AttemptResult[]>(() => loadAttempts())
 
-  const personalBest = useMemo(() => {
-    if (attempts.length === 0) return null
-    return attempts.reduce((best, a) => (a.wpm > best.wpm ? a : best), attempts[0])
-  }, [attempts])
+  // The record for the settings in play: a code run shouldn't be measured against a random-words run.
+  const personalBest = useMemo(() => bestFor(attempts, config), [attempts, config])
+  const rivalWpm = rival === 'off' ? 0 : rival === 'best' ? (personalBest?.wpm ?? FIRST_RIVAL_WPM) : rival
 
   function handleFinish(result: AttemptResult) {
     setLastResult(result)
@@ -49,16 +58,20 @@ export default function TypingWarsGame({ onExit }: { onExit: () => void }) {
             config={config}
             setConfig={setConfig}
             personalBest={personalBest}
+            rival={rival}
+            setRival={setRival}
+            streak={winStreak(attempts)}
             onStart={() => setScreen('typing')}
           />
         )}
         {screen === 'typing' && (
-          <TypingScreen config={config} onFinish={handleFinish} onCancel={() => setScreen('setup')} />
+          <TypingScreen config={config} rivalWpm={rivalWpm} onFinish={handleFinish} onCancel={() => setScreen('setup')} />
         )}
         {screen === 'results' && lastResult && (
           <ResultsScreen
             result={lastResult}
             isPersonalBest={personalBest?.id === lastResult.id}
+            streak={winStreak(attempts)}
             onRetry={() => setScreen('typing')}
             onNewTest={() => setScreen('setup')}
           />
@@ -106,11 +119,17 @@ function SetupScreen({
   config,
   setConfig,
   personalBest,
+  rival,
+  setRival,
+  streak,
   onStart,
 }: {
   config: TestConfig
   setConfig: (c: TestConfig) => void
   personalBest: AttemptResult | null
+  rival: Rival
+  setRival: (r: Rival) => void
+  streak: number
   onStart: () => void
 }) {
   return (
@@ -127,12 +146,39 @@ function SetupScreen({
             <p className="text-lg font-medium">
               🏆 {personalBest.wpm} WPM — {personalBest.accuracyChar}% accuracy
             </p>
-            <p className="text-sm text-neutral-400">{modeLabel(personalBest.config)}</p>
+            <p className="text-sm text-neutral-400">
+              {rankFor(personalBest.wpm, personalBest.accuracyChar).rank.icon}{' '}
+              {rankFor(personalBest.wpm, personalBest.accuracyChar).rank.name} · {settingsLabel(personalBest.config)}
+            </p>
           </div>
         </div>
       )}
 
+      {streak > 1 && (
+        <p className="text-center text-sm font-medium text-orange-300">🔥 {streak} rival wins in a row. Keep it alive.</p>
+      )}
+
       <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-6 space-y-6">
+        <TextChooser
+          textType={toTextType(config.textType)}
+          length={toTextLength(config.length)}
+          onChange={(patch) => setConfig({ ...config, ...patch })}
+        />
+
+        <ChipRow label="Race against">
+          <Chip active={rival === 'best'} onClick={() => setRival('best')}>
+            👻 My best ({personalBest?.wpm ?? FIRST_RIVAL_WPM} WPM)
+          </Chip>
+          {RIVAL_SPEEDS.map((speed) => (
+            <Chip key={speed} active={rival === speed} onClick={() => setRival(speed)}>
+              {speed} WPM
+            </Chip>
+          ))}
+          <Chip active={rival === 'off'} onClick={() => setRival('off')}>
+            Nobody
+          </Chip>
+        </ChipRow>
+
         <div className="grid sm:grid-cols-2 gap-3">
           <ModeToggle
             label="No Backspace"
@@ -196,14 +242,19 @@ function ModeToggle({
 
 function TypingScreen({
   config,
+  rivalWpm,
   onFinish,
   onCancel,
 }: {
   config: TestConfig
+  /** 0 when racing nobody. */
+  rivalWpm: number
   onFinish: (r: AttemptResult) => void
   onCancel: () => void
 }) {
-  const [target] = useState(() => getRandomPassage())
+  const [target] = useState(() => buildPassage(config.textType, config.length))
+  // Fixed for the run, so a new record saved at the end can't move the goalposts.
+  const [pace] = useState(rivalWpm)
   const [typed, setTyped] = useState('')
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const [elapsed, setElapsed] = useState(0)
@@ -226,19 +277,23 @@ function TypingScreen({
     return () => clearInterval(interval)
   }, [startedAt])
 
-  function finish(elapsedSeconds: number) {
+  function finish(elapsedSeconds: number, finalTyped: string) {
     if (finished.current) return
     finished.current = true
     const result = scoreAttempt({
       target,
-      typed,
+      typed: finalTyped,
       elapsedSeconds,
       backspaces: backspaces.current,
       deletes: deletes.current,
       correctionAttempts: correctionAttempts.current,
       config,
     })
-    onFinish(result)
+    onFinish({
+      ...result,
+      bestCombo: longestCombo(target, finalTyped),
+      ...(pace > 0 ? { rivalWpm: pace, beatRival: result.wpm > pace } : {}),
+    })
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -260,9 +315,13 @@ function TypingScreen({
     setTyped(value)
     if (value.length >= target.length) {
       const elapsed = startedAt ? (Date.now() - startedAt) / 1000 : 0
-      finish(elapsed)
+      finish(elapsed, value)
     }
   }
+
+  const ghostIndex =
+    pace > 0 ? Math.min(target.length, startedAt ? Math.floor((elapsed * pace * 5) / 60) : 0) : undefined
+  const lead = ghostIndex === undefined ? 0 : typed.length - ghostIndex
 
   const progress = target.length > 0 ? (typed.length / target.length) * 100 : 0
   const currentWpm =
@@ -278,11 +337,12 @@ function TypingScreen({
 
   return (
     <div className="animate-pop-in space-y-6">
-      <div className="flex items-center justify-between text-sm">
-        <div className="flex gap-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap text-sm">
+        <div className="flex gap-x-4 gap-y-1 flex-wrap">
           <Stat label="Time" value={`${elapsed.toFixed(1)}s`} />
           <Stat label="WPM" value={String(currentWpm)} />
           <Stat label="Accuracy" value={`${liveAccuracy}%`} />
+          <Stat label="Combo" value={`${currentCombo(target, typed)}🔥`} />
         </div>
         <div className="flex gap-2">
           {config.noBackspace && (
@@ -300,28 +360,25 @@ function TypingScreen({
         <div className="h-full bg-violet-400 transition-all duration-100" style={{ width: `${progress}%` }} />
       </div>
 
+      {ghostIndex !== undefined && (
+        <p className={`text-xs font-medium ${lead >= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+          👻 Rival {pace} WPM ·{' '}
+          {startedAt === null ? 'waiting for your first key' : lead >= 0 ? `you're ${lead} characters ahead` : `${-lead} characters ahead of you`}
+        </p>
+      )}
+
       <div
         onClick={() => inputRef.current?.focus()}
-        className="relative rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 text-base sm:text-xl leading-relaxed font-mono-test select-none cursor-text"
+        className="relative max-h-[45vh] overflow-y-auto rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6 text-base sm:text-xl leading-relaxed font-mono-test select-none cursor-text"
       >
-        {target.split('').map((char, i) => {
-          let cls = 'text-neutral-500'
-          if (i < typed.length) {
-            cls = typed[i] === char ? 'text-emerald-400' : 'text-rose-400 bg-rose-500/15 rounded'
-          } else if (i === typed.length) {
-            cls = 'text-neutral-200 border-b-2 border-violet-400 caret'
-          }
-          return (
-            <span key={i} className={cls}>
-              {char}
-            </span>
-          )
-        })}
+                <PassageText target={target} typed={typed} ghostIndex={ghostIndex} />
         <input
           ref={inputRef}
           value={typed}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
+          onPaste={(e) => e.preventDefault()}
+          onDrop={(e) => e.preventDefault()}
           onBlur={() => inputRef.current?.focus()}
           className="absolute inset-0 w-full h-full opacity-0 cursor-text"
           autoFocus
@@ -351,19 +408,20 @@ function Stat({ label, value }: { label: string; value: string }) {
 function ResultsScreen({
   result,
   isPersonalBest,
+  streak,
   onRetry,
   onNewTest,
 }: {
   result: AttemptResult
   isPersonalBest: boolean
+  streak: number
   onRetry: () => void
   onNewTest: () => void
 }) {
-  const shareText = `${isPersonalBest ? '🏆 ' : ''}${result.wpm} WPM — ${result.accuracyChar}% accuracy\n${modeLabel(
-    result.config,
-  )}\nVerified Attempt #${result.id}`
+  const shareText = `${isPersonalBest ? '🏆 ' : ''}${result.wpm} WPM — ${result.accuracyChar}% accuracy\n${settingsLabel(result.config)}\nVerified Attempt #${result.id}`
 
   const [copied, setCopied] = useState(false)
+  const { rank, next } = rankFor(result.wpm, result.accuracyChar)
 
   function copy() {
     navigator.clipboard.writeText(shareText).then(() => {
@@ -378,10 +436,26 @@ function ResultsScreen({
         <div className="text-center text-amber-300 font-medium text-sm">🏆 New Personal Record!</div>
       )}
 
+      {result.rivalWpm !== undefined && (
+        <p className={`text-center text-lg font-semibold ${result.beatRival ? 'text-emerald-300' : 'text-rose-300'}`}>
+          {result.beatRival
+            ? `✅ You beat the ${result.rivalWpm} WPM rival${streak > 1 ? ` · ${streak} in a row` : ''}`
+            : `❌ The ${result.rivalWpm} WPM rival won. Run it back.`}
+        </p>
+      )}
+
       <div className="text-center rounded-2xl border border-neutral-800 bg-neutral-900/60 p-8">
         <p className="text-6xl font-bold tracking-tight text-violet-300">{result.wpm}</p>
         <p className="text-neutral-400 mt-1">Words Per Minute (net)</p>
-        <p className="text-sm text-neutral-500 mt-4">{modeLabel(result.config)}</p>
+        <p className="text-lg font-semibold mt-4">
+          {rank.icon} {rank.name}
+        </p>
+        {next && (
+          <p className="text-xs text-neutral-400">
+            {next.gap} more accuracy-weighted WPM to reach {next.name}
+          </p>
+        )}
+        <p className="text-sm text-neutral-500 mt-3">{settingsLabel(result.config)}</p>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -393,6 +467,7 @@ function ResultsScreen({
         <ResultTile label="Incorrect Words" value={String(result.incorrectWords)} />
         <ResultTile label="Backspaces" value={String(result.backspaces)} />
         <ResultTile label="Correction Attempts" value={String(result.correctionAttempts)} />
+        <ResultTile label="Best Combo" value={`${result.bestCombo ?? 0}🔥`} />
       </div>
 
       <div className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-4 text-xs text-neutral-500 space-y-1 font-mono-test">
@@ -423,6 +498,12 @@ function ResultsScreen({
       </div>
     </div>
   )
+}
+
+function settingsLabel(config: TestConfig): string {
+  const type = TEXT_TYPES.find((t) => t.id === toTextType(config.textType))?.label
+  const length = TEXT_LENGTHS.find((l) => l.id === toTextLength(config.length))?.label
+  return `${modeLabel(config)} · ${type} · ${length}`
 }
 
 function ResultTile({ label, value }: { label: string; value: string }) {
@@ -526,7 +607,7 @@ function HistoryScreen({ attempts, onClear }: { attempts: AttemptResult[]; onCle
                 {a.wpm} WPM <span className="text-neutral-500 font-normal">· {a.accuracyChar}% acc</span>
               </p>
               <p className="text-xs text-neutral-500">
-                {modeLabel(a.config)} · {a.durationSeconds}s · {a.incorrectWords} wrong words ·{' '}
+                {settingsLabel(a.config)} · {a.durationSeconds}s · {a.incorrectWords} wrong words ·{' '}
                 {a.correctionAttempts} corrections · {new Date(a.timestamp).toLocaleString()}
               </p>
             </div>
