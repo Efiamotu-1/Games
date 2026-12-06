@@ -5,8 +5,10 @@ interface RackPlayProps {
   rack: string[]
   /** Null while the word list is still loading. */
   dictionary: Set<string> | null
-  /** When the round ends, as a device timestamp. */
+  /** When the round ends, on the clock given by `now`. */
   endsAt: number
+  /** The clock `endsAt` is measured on. Defaults to this device's clock. */
+  now?: () => number
   /** Total length of the round, for the timer bar. */
   roundSeconds: number
   themeWords?: ReadonlySet<string>
@@ -45,13 +47,13 @@ function sanitize(value: string, rack: string[]): string {
 }
 
 /** The playing surface: tiles, a word box, the found-word list and the clock. Used by solo and room play. */
-export default function RackPlay({ rack, dictionary, endsAt, roundSeconds, themeWords, onScore, onEnd, aside }: RackPlayProps) {
+export default function RackPlay({ rack, dictionary, endsAt, now = Date.now, roundSeconds, themeWords, onScore, onEnd, aside }: RackPlayProps) {
   const [order, setOrder] = useState(() => rack.map((_, i) => i))
   const [typed, setTyped] = useState('')
   const [found, setFound] = useState<string[]>([])
   const [score, setScore] = useState(0)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
-  const [remaining, setRemaining] = useState(() => Math.max(0, (endsAt - Date.now()) / 1000))
+  const [remaining, setRemaining] = useState(() => Math.max(0, (endsAt - now()) / 1000))
   const foundRef = useRef<string[]>([])
   const ended = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -68,14 +70,22 @@ export default function RackPlay({ rack, dictionary, endsAt, roundSeconds, theme
 
   useEffect(() => {
     const interval = setInterval(() => {
-      const left = (endsAt - Date.now()) / 1000
+      const left = (endsAt - now()) / 1000
       setRemaining(Math.max(0, left))
       if (left <= 0 && !ended.current) {
         ended.current = true
         onEndRef.current(foundRef.current)
       }
     }, 100)
-    return () => clearInterval(interval)
+    return () => {
+      clearInterval(interval)
+      // Never lose the words: if this is removed after time ran out but before the clock noticed, hand them in now.
+      if (!ended.current && now() >= endsAt) {
+        ended.current = true
+        onEndRef.current(foundRef.current)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endsAt])
 
   // Which tiles the typed word is using right now.

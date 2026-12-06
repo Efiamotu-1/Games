@@ -5,14 +5,16 @@ import { ShowChat } from '../../arcade/chatSlot'
 import { leaveRoom } from '../../shared/roomApi'
 import { saveWordBlitzLeaderboardEntry } from '../../shared/roomLeaderboard'
 import { useNow } from '../../shared/useNow'
+import { serverNow, syncServerTime } from '../../shared/serverTime'
 import { useRaceProgress } from '../../shared/useRaceProgress'
-import type { Player, RaceProgress, Room } from '../../shared/types'
+import type { Room } from '../../shared/types'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
-import { advanceBlitzRound, finishWordBlitz, newBlitzPayload, pushLiveScore, startWordBlitz, submitRoundWords, wordsByRound } from './blitzApi'
+import { advanceBlitzRound, finishWordBlitz, newBlitzPayload, pushLiveScore, startWordBlitz, submitRoundWords } from './blitzApi'
 import { loadDictionary } from './dictionary'
 import RackPlay from './RackPlay'
-import { UNIQUE_BONUS, canMake, findAll, MIN_WORD_LENGTH, pointsFor, rackForRound, scoreWords, uniqueWords } from './rules'
-import { isBlitzPayload, toBlitzMode } from './types'
+import { UNIQUE_BONUS, findAll, rackForRound } from './rules'
+import { computeStandings, freezeRound, type Standing } from './standings'
+import { isBlitzPayload, toBlitzMode, type BlitzPayload } from './types'
 
 /** How long a round's results stay up before the game moves on by itself. */
 const RESULTS_SECONDS = 10
@@ -30,8 +32,14 @@ interface Props {
 
 export default function MultiplayerWordBlitz({ room, selfId, onExit }: Props) {
   const [, forceTick] = useState(0)
+  const [clockReady, setClockReady] = useState(false)
 
-  if (!isBlitzPayload(room.roundPayload) || !room.startedAt) {
+  // Everything is timed on the server's clock, so a device with the wrong time can't get more or less of the round.
+  useEffect(() => {
+    syncServerTime().then(() => setClockReady(true))
+  }, [])
+
+  if (!isBlitzPayload(room.roundPayload) || !room.startedAt || !clockReady) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
         <p className="text-neutral-400 animate-pulse">Preparing the round…</p>
@@ -39,68 +47,23 @@ export default function MultiplayerWordBlitz({ room, selfId, onExit }: Props) {
     )
   }
 
-  if (room.status !== 'finished' && isCountingDown(room.startedAt)) {
-    return <RaceCountdown startedAt={room.startedAt} label={`Round ${room.roundNumber} starting`} hint="Get ready to find words…" onDone={() => forceTick((n) => n + 1)} />
+  if (room.status !== 'finished' && isCountingDown(room.startedAt, serverNow)) {
+    return <RaceCountdown startedAt={room.startedAt} label={`Round ${room.roundNumber} starting`} hint="Get ready to find words…" onDone={() => forceTick((n) => n + 1)} now={serverNow} />
   }
 
-  return <RoundScreen key={`${room.roundNumber}-${room.startedAt}`} room={room} seed={room.roundPayload.seed} selfId={selfId} onExit={onExit} />
+  return <RoundScreen key={`${room.roundNumber}-${room.startedAt}`} room={room} payload={room.roundPayload} selfId={selfId} onExit={onExit} />
 }
 
-interface Standing {
-  player: Player
-  /** Points from rounds that have been scored. */
-  total: number
-  /** Points from the round being looked at, with the unique bonus. */
-  roundScore: number
-  roundWords: string[]
-  roundUnique: string[]
-  submitted: boolean
-}
-
-/** Scores every round up to `upTo` from what each player submitted. Everyone computes the same numbers. */
-function computeStandings(players: Player[], progress: RaceProgress[], seed: number, upTo: number): Standing[] {
-  const submissions = new Map(progress.map((p) => [p.playerId, wordsByRound(p.result)]))
-  const standings = new Map<string, Standing>(
-    players.map((player) => [player.id, { player, total: 0, roundScore: 0, roundWords: [], roundUnique: [], submitted: false }]),
-  )
-
-  for (let round = 1; round <= upTo; round++) {
-    const rack = rackForRound(seed, round).letters
-    // Only words the rack can actually make count, whatever a device sent.
-    const valid = new Map<string, string[]>()
-    for (const player of players) {
-      const words = submissions.get(player.id)?.[String(round)]
-      if (words) valid.set(player.id, words.filter((w) => w.length >= MIN_WORD_LENGTH && canMake(w, rack)))
-    }
-    for (const player of players) {
-      const entry = standings.get(player.id)!
-      const words = valid.get(player.id)
-      if (!words) {
-        if (round === upTo) entry.submitted = false
-        continue
-      }
-      const others = [...valid.entries()].filter(([id]) => id !== player.id).map(([, w]) => w)
-      const unique = valid.size >= 2 ? uniqueWords(words, others) : []
-      const score = scoreWords(words, rack) + unique.length * UNIQUE_BONUS
-      entry.total += score
-      if (round === upTo) {
-        entry.roundScore = score
-        entry.roundWords = [...new Set(words)].sort((a, b) => pointsFor(b) - pointsFor(a) || a.localeCompare(b))
-        entry.roundUnique = unique
-        entry.submitted = true
-      }
-    }
-  }
-  return [...standings.values()]
-}
-
-function RoundScreen({ room, seed, selfId, onExit }: { room: Room; seed: number; selfId: string; onExit: () => void }) {
+function RoundScreen({ room, payload, selfId, onExit }: { room: Room; payload: BlitzPayload; selfId: string; onExit: () => void }) {
+  const seed = payload.seed
+  const frozen = payload.rounds ?? {}
   const mode = toBlitzMode(room.mode)
   const round = room.roundNumber
   const rack = useMemo(() => rackForRound(seed, round), [seed, round])
   const [startedAt] = useState(() => room.startedAt ?? Date.now())
   const endsAt = startedAt + mode.roundSeconds * 1000
-  const now = useNow(250)
+  useNow(250) // re-renders often enough to drive the clock below
+  const now = serverNow()
   const progress = useRaceProgress(room.code)
   const [dictionary, setDictionary] = useState<Set<string> | null>(null)
   const [myWords, setMyWords] = useState<string[] | null>(null)
@@ -112,7 +75,7 @@ function RoundScreen({ room, seed, selfId, onExit }: { room: Room; seed: number;
   // Totals from the rounds before this one, so the live board shows the running total.
   const previousTotals = useMemo(() => {
     const totals = new Map<string, number>()
-    if (round > 1) for (const s of computeStandings(players, progress, seed, round - 1)) totals.set(s.player.id, s.total)
+    if (round > 1) for (const s of computeStandings(players, progress, seed, round - 1, frozen)) totals.set(s.player.id, s.total)
     return totals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [players, seed, round, progress.map((p) => JSON.stringify(p.result)).join('|')])
@@ -126,7 +89,7 @@ function RoundScreen({ room, seed, selfId, onExit }: { room: Room; seed: number;
     return () => window.removeEventListener('beforeunload', handleUnload)
   }, [selfId])
 
-  const standings = computeStandings(players, progress, seed, round)
+  const standings = computeStandings(players, progress, seed, round, frozen)
   const mySubmitted = standings.find((s) => s.player.id === selfId)?.submitted ?? false
   const allSubmitted = standings.length > 0 && standings.every((s) => s.submitted)
   const timeUp = now >= endsAt
@@ -156,10 +119,11 @@ function RoundScreen({ room, seed, selfId, onExit }: { room: Room; seed: number;
   }
 
   if (showResults) {
-    return <Results room={room} seed={seed} selfId={selfId} standings={standings} dictionary={dictionary} onExit={onExit} />
+    return <Results room={room} payload={payload} selfId={selfId} standings={standings} dictionary={dictionary} onExit={onExit} />
   }
 
-  if (timeUp || !selfPlaying) {
+  // The play area stays up until it has handed in this player's words; swapping it out earlier could lose them.
+  if ((timeUp && myWords !== null) || !selfPlaying) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center px-4 text-center space-y-3">
         <p className="text-2xl font-semibold">{timeUp ? "Time's up!" : 'Round in progress'}</p>
@@ -202,6 +166,7 @@ function RoundScreen({ room, seed, selfId, onExit }: { room: Room; seed: number;
         rack={rack.letters}
         dictionary={dictionary}
         endsAt={endsAt}
+        now={serverNow}
         roundSeconds={mode.roundSeconds}
         onScore={handleScore}
         onEnd={(words) => setMyWords(words)}
@@ -232,19 +197,20 @@ function RoundScreen({ room, seed, selfId, onExit }: { room: Room; seed: number;
 
 function Results({
   room,
-  seed,
+  payload,
   selfId,
   standings,
   dictionary,
   onExit,
 }: {
   room: Room
-  seed: number
+  payload: BlitzPayload
   selfId: string
   standings: Standing[]
   dictionary: Set<string> | null
   onExit: () => void
 }) {
+  const seed = payload.seed
   const mode = toBlitzMode(room.mode)
   const isLastRound = room.roundNumber >= mode.totalRounds
   const finished = room.status === 'finished'
@@ -255,13 +221,16 @@ function Results({
   const roundRanked = useMemo(() => [...standings].sort((a, b) => b.roundScore - a.roundScore), [standings])
   const rack = useMemo(() => rackForRound(seed, room.roundNumber), [seed, room.roundNumber])
   const rankedRef = useRef(ranked)
+  // What gets saved when the round ends: this round's scores, frozen.
+  const frozenRef = useRef(freezeRound(payload, room.roundNumber, standings))
   useEffect(() => {
     rankedRef.current = ranked
+    if (room.status === 'in-game') frozenRef.current = freezeRound(payload, room.roundNumber, standings)
   })
 
   async function next() {
     if (isLastRound) {
-      const won = await finishWordBlitz(room.code, room.roundNumber)
+      const won = await finishWordBlitz(room.code, room.roundNumber, frozenRef.current)
       if (!won) return
       await Promise.all(
         rankedRef.current.map((r, i) =>
@@ -277,7 +246,7 @@ function Results({
         ),
       )
     } else {
-      await advanceBlitzRound(room.code, room.roundNumber)
+      await advanceBlitzRound(room.code, room.roundNumber, frozenRef.current)
     }
   }
   const nextRef = useRef(next)

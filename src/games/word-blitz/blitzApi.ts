@@ -1,10 +1,13 @@
 import { supabase } from '../../shared/supabase'
 import { START_COUNTDOWN_SECONDS } from '../../shared/roomApi'
+import { serverNow, syncServerTime } from '../../shared/serverTime'
 import { randomSeed } from './rules'
 import type { BlitzPayload } from './types'
 
-function futureStartTime(): string {
-  return new Date(Date.now() + START_COUNTDOWN_SECONDS * 1000).toISOString()
+/** The start moment on the server's clock, so every device counts down to the same instant. */
+async function futureStartTime(): Promise<string> {
+  await syncServerTime()
+  return new Date(serverNow() + START_COUNTDOWN_SECONDS * 1000).toISOString()
 }
 
 export function newBlitzPayload(): BlitzPayload {
@@ -17,16 +20,17 @@ export async function startWordBlitz(code: string, payload: BlitzPayload): Promi
   if (clearError) throw clearError
   const { error } = await supabase
     .from('rooms')
-    .update({ status: 'in-game', round_payload: payload, started_at: futureStartTime(), round_number: 1, eliminated_ids: [] })
+    .update({ status: 'in-game', round_payload: payload, started_at: await futureStartTime(), round_number: 1, eliminated_ids: [] })
     .eq('code', code)
   if (error) throw error
 }
 
 /** Moves to the next round. `expectedRound` means only the first client to try has any effect. */
-export async function advanceBlitzRound(code: string, expectedRound: number): Promise<void> {
+export async function advanceBlitzRound(code: string, expectedRound: number, payload: BlitzPayload): Promise<void> {
   const { error } = await supabase
     .from('rooms')
-    .update({ started_at: futureStartTime(), round_number: expectedRound + 1 })
+    // The payload carries the scores of the rounds so far, frozen, so every device shows the same numbers.
+    .update({ round_payload: payload, started_at: await futureStartTime(), round_number: expectedRound + 1 })
     .eq('code', code)
     .eq('round_number', expectedRound)
     .eq('status', 'in-game')
@@ -34,10 +38,10 @@ export async function advanceBlitzRound(code: string, expectedRound: number): Pr
 }
 
 /** Ends the game. Returns false if another client already did, so only one of them records the results. */
-export async function finishWordBlitz(code: string, expectedRound: number): Promise<boolean> {
+export async function finishWordBlitz(code: string, expectedRound: number, payload: BlitzPayload): Promise<boolean> {
   const { data, error } = await supabase
     .from('rooms')
-    .update({ status: 'finished' })
+    .update({ status: 'finished', round_payload: payload })
     .eq('code', code)
     .eq('round_number', expectedRound)
     .eq('status', 'in-game')
@@ -62,6 +66,8 @@ interface StoredResult {
 export async function submitRoundWords(roomCode: string, playerId: string, round: number, words: string[]): Promise<void> {
   const { data } = await supabase.from('race_progress').select('result').eq('player_id', playerId).maybeSingle()
   const previous = ((data?.result ?? {}) as StoredResult).blitz ?? {}
+  // Already handed in (this may be a retry or a reload): keep what the player really submitted.
+  if (previous[String(round)]) return
   const { error } = await supabase.from('race_progress').upsert({
     player_id: playerId,
     room_code: roomCode,

@@ -21,6 +21,19 @@ export function toBlitzMode(mode: Record<string, unknown>): BlitzMode {
 /** Stored on the room. Every round's rack is derived from this one seed. */
 export interface BlitzPayload {
   seed: number
+  /** Each finished round's scores, frozen when the round ended so everyone (and the leaderboard) sees the same. */
+  rounds?: FrozenRounds
+}
+
+/** Round number -> player id -> what that player scored. */
+export type FrozenRounds = Record<string, Record<string, FrozenEntry>>
+
+export interface FrozenEntry {
+  score: number
+  words: string[]
+  unique: string[]
+  /** False when the player handed in nothing for the round. */
+  submitted: boolean
 }
 
 export function isBlitzPayload(value: unknown): value is BlitzPayload {
