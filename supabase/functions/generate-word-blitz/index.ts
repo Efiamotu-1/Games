@@ -7,25 +7,26 @@
 // Options (JSON body): { "day": "2026-12-07", "force": true }
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { SEED_WORDS } from '../_shared/blitzSeedWords.ts'
 
 const MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash'
 const TIME_ZONE = 'Africa/Lagos'
 const dateIn = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(date)
 
-const schema = {
+const pickSchema = {
   type: 'object',
-  properties: {
-    theme: { type: 'string' },
-    seedWord: { type: 'string' },
-    extraLetters: { type: 'string' },
-    themeWords: { type: 'array', items: { type: 'string' } },
-  },
-  required: ['theme', 'seedWord', 'extraLetters', 'themeWords'],
+  properties: { theme: { type: 'string' }, candidates: { type: 'array', items: { type: 'string' } } },
+  required: ['theme', 'candidates'],
+}
+const themeWordsSchema = {
+  type: 'object',
+  properties: { themeWords: { type: 'array', items: { type: 'string' } } },
+  required: ['themeWords'],
 }
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
-async function ask(prompt: string): Promise<{ theme: string; seedWord: string; extraLetters: string; themeWords: string[] }> {
+async function ask<T>(prompt: string, schema: object): Promise<T> {
   const request = () =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: 'POST',
@@ -85,43 +86,53 @@ Deno.serve(async (req) => {
   const avoid = (recent ?? []).map((r) => `${r.theme} (${r.seed_word})`)
 
   // Try a few times: the model has to spell and count letters, which it sometimes gets wrong.
-  let lastProblem = ''
-  for (let attempt = 1; attempt <= 4; attempt++) {
-    const out = await ask(`You design the daily rack for a word game for friends. Players get 9 letter tiles and make as many English words of 3+ letters as they can.
+  // The model proposes; this code does the counting, because models miscount letters.
+  const picked = await ask<{ theme: string; candidates: string[] }>(
+    `You design the daily rack for a word game for friends. Quiz date: ${day}.
 
-Quiz date: ${day}.
-
-Pick:
+Give:
 - "theme": a fun, specific two to four word theme for the day (like "Kitchen and cooking", "Lagos street life", "Outer space", "Football match day", "Rainy season"). Nigerian themes are welcome now and then.
-- "seedWord": one common everyday English word with exactly 7 or 8 letters, lowercase, no proper nouns, no plurals ending in s, fitting the theme if possible.
-- "extraLetters": enough more lowercase letters so the rack totals 9 tiles. Choose them so the rack has several vowels and is easy to play (include at least one extra vowel when the seed word has fewer than 3 vowels).
-- "themeWords": 6 to 10 common lowercase English words (3 to 9 letters) related to the theme that can be spelled using ONLY the 9 tiles (each tile used at most once). Double check each one letter by letter.
-${lastProblem ? `\nYour previous answer had a problem: ${lastProblem}. Fix it.\n` : ''}${avoid.length ? `\nDo not reuse these recent themes or words:\n${avoid.map((a) => `- ${a}`).join('\n')}` : ''}`)
+- "candidates": 40 very common everyday English words, lowercase, 7 or 8 letters long, no proper nouns, related to the theme where you can. They will be used as the long word hidden in a letter rack, so players must instantly recognise them.
+${avoid.length ? `\nDo not reuse these recent themes or words:\n${avoid.map((a) => `- ${a}`).join('\n')}` : ''}`,
+    pickSchema,
+  )
+  const recentWords = new Set((recent ?? []).map((r) => r.seed_word as string))
+  // Only words from the common-word list are allowed, so players never see an obscure word as the hidden one.
+  const common = new Set(SEED_WORDS)
+  const candidates = [...new Set(picked.candidates.map((w) => w.trim().toLowerCase()))].filter(
+    (w) => common.has(w) && !recentWords.has(w),
+  )
+  const fresh = SEED_WORDS.filter((w) => !recentWords.has(w))
+  const seedWord = candidates[0] ?? fresh[Math.floor(Math.random() * fresh.length)]
 
-    const seedWord = out.seedWord.trim().toLowerCase()
-    const extra = out.extraLetters.trim().toLowerCase()
-    const letters = seedWord + extra
-    if (!/^[a-z]{7,8}$/.test(seedWord)) {
-      lastProblem = 'seedWord must be 7 or 8 lowercase letters'
-      continue
-    }
-    if (!/^[a-z]{9}$/.test(letters)) {
-      lastProblem = `seedWord + extraLetters must be exactly 9 letters, got ${letters.length}`
-      continue
-    }
-    const themeWords = [...new Set(out.themeWords.map((w) => w.trim().toLowerCase()))].filter(
-      (w) => /^[a-z]{3,9}$/.test(w) && canMake(w, letters),
-    )
-    if (themeWords.length < 4) {
-      lastProblem = 'fewer than 4 themeWords can be spelled from the 9 tiles'
-      continue
-    }
-    const theme = out.theme.trim().slice(0, 40)
-    const { error } = await supabase
-      .from('word_blitz_daily')
-      .upsert({ day, letters, seed_word: seedWord, theme, theme_words: themeWords }, { onConflict: 'day' })
-    if (error) throw error
-    return Response.json({ day, model: MODEL, theme, seedWord, letters, themeWords })
+  // Pad to 9 tiles, making sure the rack isn't short of vowels.
+  const vowels = 'aeiou'
+  const letters = seedWord.split('')
+  const consonants = 'bcdfghjklmnprstwy'
+  while (letters.length < 9) {
+    const vowelCount = letters.filter((c) => vowels.includes(c)).length
+    const pool = vowelCount < 3 || Math.random() < 0.4 ? 'aeeiou' : consonants
+    letters.push(pool[Math.floor(Math.random() * pool.length)])
   }
-  return Response.json({ day, error: lastProblem }, { status: 502 })
+  const rack = letters.join('')
+
+  // Second step: theme words, checked here against the finished rack.
+  let themeWords: string[] = []
+  try {
+    const out = await ask<{ themeWords: string[] }>(
+      `A word game rack has these 9 letter tiles: ${rack.split('').join(' ')}. The day's theme is "${picked.theme}".
+List 12 common lowercase English words (3 to 9 letters) related to the theme that can be spelled using ONLY these tiles, each tile used at most once. Spell-check each one against the tiles letter by letter.`,
+      themeWordsSchema,
+    )
+    themeWords = [...new Set(out.themeWords.map((w) => w.trim().toLowerCase()))].filter((w) => /^[a-z]{3,9}$/.test(w) && canMake(w, rack)).slice(0, 10)
+  } catch {
+    // Theme words are a bonus; the rack is still good without them.
+  }
+
+  const theme = picked.theme.trim().slice(0, 40)
+  const { error } = await supabase
+    .from('word_blitz_daily')
+    .upsert({ day, letters: rack, seed_word: seedWord, theme, theme_words: themeWords }, { onConflict: 'day' })
+  if (error) throw error
+  return Response.json({ day, model: MODEL, theme, seedWord, letters: rack, themeWords })
 })
