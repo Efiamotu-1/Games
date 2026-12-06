@@ -43,6 +43,7 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
 
   // Having been in the room and no longer being in it means the host removed this player.
   const wasJoined = useRef(false)
+  const starting = useRef(false)
   const [removed, setRemoved] = useState(false)
   useEffect(() => {
     if (alreadyJoined) {
@@ -107,6 +108,9 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
   }
 
   async function startGame() {
+    // A double tap must not start the game twice: each start would deal different letters.
+    if (starting.current) return
+    starting.current = true
     setStartError(null)
     try {
       const payload = game.getStartPayload?.() ?? ''
@@ -114,6 +118,8 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
       onStart(currentRoom.code)
     } catch (e) {
       setStartError(e instanceof Error ? e.message : 'Could not start the game. Try again.')
+    } finally {
+      starting.current = false
     }
   }
 

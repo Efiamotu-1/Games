@@ -21,6 +21,11 @@ export function toBlitzMode(mode: Record<string, unknown>): BlitzMode {
 /** Stored on the room. Every round's rack is derived from this one seed. */
 export interface BlitzPayload {
   seed: number
+  /**
+   * The actual letters of every round, fixed when the game starts. Devices play and score from these rather than
+   * working them out again, so they can't disagree about what the letters were.
+   */
+  racks?: { letters: string; seedWord: string }[]
   /** Each finished round's scores, frozen when the round ended so everyone (and the leaderboard) sees the same. */
   rounds?: FrozenRounds
 }

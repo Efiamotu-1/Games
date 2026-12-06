@@ -1,6 +1,6 @@
 import type { Player, RaceProgress } from '../../shared/types'
 import { wordsByRound } from './blitzApi'
-import { UNIQUE_BONUS, canMake, MIN_WORD_LENGTH, pointsFor, rackForRound, scoreWords, uniqueWords } from './rules'
+import { UNIQUE_BONUS, canMake, MIN_WORD_LENGTH, pointsFor, rackFor, scoreWords, uniqueWords } from './rules'
 import type { BlitzPayload, FrozenEntry, FrozenRounds } from './types'
 
 export interface Standing {
@@ -15,8 +15,8 @@ export interface Standing {
 }
 
 /** What each player scored in one round, worked out from the words they handed in. */
-export function scoreRound(players: Player[], progress: RaceProgress[], seed: number, round: number): Record<string, FrozenEntry> {
-  const rack = rackForRound(seed, round).letters
+export function scoreRound(players: Player[], progress: RaceProgress[], payload: BlitzPayload, round: number): Record<string, FrozenEntry> {
+  const rack = rackFor(payload, round).letters
   const submissions = new Map(progress.map((p) => [p.playerId, wordsByRound(p.result)]))
   // Only words the rack can actually make count, whatever a device sent.
   const valid = new Map<string, string[]>()
@@ -47,12 +47,13 @@ export function scoreRound(players: Player[], progress: RaceProgress[], seed: nu
  * Scores every round up to `upTo`. A round that has been frozen into the room is used exactly as saved, so every
  * device (and the leaderboard) shows the same numbers; only the round still in progress is worked out live.
  */
-export function computeStandings(players: Player[], progress: RaceProgress[], seed: number, upTo: number, frozen: FrozenRounds = {}): Standing[] {
+export function computeStandings(players: Player[], progress: RaceProgress[], payload: BlitzPayload, upTo: number): Standing[] {
+  const frozen: FrozenRounds = payload.rounds ?? {}
   const standings = new Map<string, Standing>(
     players.map((player) => [player.id, { player, total: 0, roundScore: 0, roundWords: [], roundUnique: [], submitted: false }]),
   )
   for (let round = 1; round <= upTo; round++) {
-    const entries = frozen[String(round)] ?? scoreRound(players, progress, seed, round)
+    const entries = frozen[String(round)] ?? scoreRound(players, progress, payload, round)
     for (const player of players) {
       const entry = standings.get(player.id)!
       const result = entries[player.id]
@@ -75,6 +76,6 @@ export function freezeRound(payload: BlitzPayload, round: number, standings: Sta
   for (const s of standings) {
     entries[s.player.id] = { score: s.roundScore, words: s.roundWords, unique: s.roundUnique, submitted: s.submitted }
   }
-  return { seed: payload.seed, rounds: { ...payload.rounds, [String(round)]: entries } }
+  return { ...payload, rounds: { ...payload.rounds, [String(round)]: entries } }
 }
 

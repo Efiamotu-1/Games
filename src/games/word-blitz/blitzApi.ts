@@ -1,7 +1,8 @@
 import { supabase } from '../../shared/supabase'
 import { START_COUNTDOWN_SECONDS } from '../../shared/roomApi'
 import { serverNow, syncServerTime } from '../../shared/serverTime'
-import { randomSeed } from './rules'
+import { randomSeed, rackForRound } from './rules'
+import { toBlitzMode } from './types'
 import type { BlitzPayload } from './types'
 
 /** The start moment on the server's clock, so every device counts down to the same instant. */
@@ -16,6 +17,14 @@ export function newBlitzPayload(): BlitzPayload {
 
 /** Starts round 1 with a fresh rack seed. Clears the last game's words first so they can't show up in this one. */
 export async function startWordBlitz(code: string, payload: BlitzPayload): Promise<void> {
+  // Fix every round's letters now, so nothing later has to work them out again.
+  const { data: roomRow } = await supabase.from('rooms').select('mode').eq('code', code).maybeSingle()
+  const { totalRounds } = toBlitzMode((roomRow?.mode as Record<string, unknown> | null) ?? {})
+  const racks = Array.from({ length: totalRounds }, (_, i) => {
+    const rack = rackForRound(payload.seed, i + 1)
+    return { letters: rack.letters.join(''), seedWord: rack.seedWord }
+  })
+  payload = { seed: payload.seed, racks }
   const { error: clearError } = await supabase.from('race_progress').delete().eq('room_code', code)
   if (clearError) throw clearError
   const { error } = await supabase
@@ -51,10 +60,11 @@ export async function finishWordBlitz(code: string, expectedRound: number, paylo
 }
 
 /** Shares the player's running score during a round so everyone sees the live board. Never touches their words. */
-export async function pushLiveScore(roomCode: string, playerId: string, score: number, wordCount: number): Promise<void> {
+export async function pushLiveScore(roomCode: string, playerId: string, score: number, wordCount: number, round: number): Promise<void> {
   const { error } = await supabase
     .from('race_progress')
-    .upsert({ player_id: playerId, room_code: roomCode, chars_typed: score, wpm: wordCount, updated_at: new Date().toISOString() })
+    // `accuracy` holds the round the score belongs to, so last round's leftover score is never shown as this round's.
+    .upsert({ player_id: playerId, room_code: roomCode, chars_typed: score, wpm: wordCount, accuracy: round, updated_at: new Date().toISOString() })
   if (error) throw error
 }
 

@@ -12,7 +12,7 @@ import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
 import { advanceBlitzRound, finishWordBlitz, newBlitzPayload, pushLiveScore, startWordBlitz, submitRoundWords } from './blitzApi'
 import { loadDictionary } from './dictionary'
 import RackPlay from './RackPlay'
-import { UNIQUE_BONUS, findAll, rackForRound } from './rules'
+import { UNIQUE_BONUS, findAll, rackFor } from './rules'
 import { computeStandings, freezeRound, type Standing } from './standings'
 import { isBlitzPayload, toBlitzMode, type BlitzPayload } from './types'
 
@@ -56,10 +56,9 @@ export default function MultiplayerWordBlitz({ room, selfId, onExit }: Props) {
 
 function RoundScreen({ room, payload, selfId, onExit }: { room: Room; payload: BlitzPayload; selfId: string; onExit: () => void }) {
   const seed = payload.seed
-  const frozen = payload.rounds ?? {}
   const mode = toBlitzMode(room.mode)
   const round = room.roundNumber
-  const rack = useMemo(() => rackForRound(seed, round), [seed, round])
+  const rack = useMemo(() => rackFor(payload, round), [payload.seed, payload.racks, round]) // eslint-disable-line react-hooks/exhaustive-deps
   const [startedAt] = useState(() => room.startedAt ?? Date.now())
   const endsAt = startedAt + mode.roundSeconds * 1000
   useNow(250) // re-renders often enough to drive the clock below
@@ -75,7 +74,7 @@ function RoundScreen({ room, payload, selfId, onExit }: { room: Room; payload: B
   // Totals from the rounds before this one, so the live board shows the running total.
   const previousTotals = useMemo(() => {
     const totals = new Map<string, number>()
-    if (round > 1) for (const s of computeStandings(players, progress, seed, round - 1, frozen)) totals.set(s.player.id, s.total)
+    if (round > 1) for (const s of computeStandings(players, progress, payload, round - 1)) totals.set(s.player.id, s.total)
     return totals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [players, seed, round, progress.map((p) => JSON.stringify(p.result)).join('|')])
@@ -89,7 +88,7 @@ function RoundScreen({ room, payload, selfId, onExit }: { room: Room; payload: B
     return () => window.removeEventListener('beforeunload', handleUnload)
   }, [selfId])
 
-  const standings = computeStandings(players, progress, seed, round, frozen)
+  const standings = computeStandings(players, progress, payload, round)
   const mySubmitted = standings.find((s) => s.player.id === selfId)?.submitted ?? false
   const allSubmitted = standings.length > 0 && standings.every((s) => s.submitted)
   const timeUp = now >= endsAt
@@ -115,7 +114,7 @@ function RoundScreen({ room, payload, selfId, onExit }: { room: Room; payload: B
     const stamp = Date.now()
     if (stamp - lastLive.current < LIVE_THROTTLE_MS) return
     lastLive.current = stamp
-    pushLiveScore(room.code, selfId, (previousTotals.get(selfId) ?? 0) + score, words.length).catch(() => {})
+    pushLiveScore(room.code, selfId, (previousTotals.get(selfId) ?? 0) + score, words.length, round).catch(() => {})
   }
 
   if (showResults) {
@@ -147,7 +146,11 @@ function RoundScreen({ room, payload, selfId, onExit }: { room: Room; payload: B
   }
 
   const live = players
-    .map((p) => ({ player: p, score: progress.find((r) => r.playerId === p.id)?.charsTyped ?? previousTotals.get(p.id) ?? 0 }))
+    .map((p) => {
+      const row = progress.find((r) => r.playerId === p.id)
+      // A pushed score only counts if it belongs to this round; otherwise show the total from earlier rounds.
+      return { player: p, score: row && row.accuracy === round ? row.charsTyped : (previousTotals.get(p.id) ?? 0) }
+    })
     .sort((a, b) => b.score - a.score)
   const myScore = live.find((l) => l.player.id === selfId)
 
@@ -210,7 +213,6 @@ function Results({
   dictionary: Set<string> | null
   onExit: () => void
 }) {
-  const seed = payload.seed
   const mode = toBlitzMode(room.mode)
   const isLastRound = room.roundNumber >= mode.totalRounds
   const finished = room.status === 'finished'
@@ -219,7 +221,7 @@ function Results({
   const [busy, setBusy] = useState(false)
   const ranked = useMemo(() => [...standings].sort((a, b) => b.total - a.total || b.roundScore - a.roundScore), [standings])
   const roundRanked = useMemo(() => [...standings].sort((a, b) => b.roundScore - a.roundScore), [standings])
-  const rack = useMemo(() => rackForRound(seed, room.roundNumber), [seed, room.roundNumber])
+  const rack = useMemo(() => rackFor(payload, room.roundNumber), [payload.seed, payload.racks, room.roundNumber]) // eslint-disable-line react-hooks/exhaustive-deps
   const rankedRef = useRef(ranked)
   // What gets saved when the round ends: this round's scores, frozen.
   const frozenRef = useRef(freezeRound(payload, room.roundNumber, standings))

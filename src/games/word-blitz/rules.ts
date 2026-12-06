@@ -59,6 +59,12 @@ export function rackForRound(baseSeed: number, round: number): Rack {
   return makeRack(baseSeed + round * 7919)
 }
 
+/** The rack for a round of a room: the stored letters, or (for a room started before they were stored) derived. */
+export function rackFor(payload: { seed: number; racks?: { letters: string; seedWord: string }[] }, round: number): Rack {
+  const stored = payload.racks?.[round - 1]
+  return stored ? rackFromLetters(stored.letters, stored.seedWord) : rackForRound(payload.seed, round)
+}
+
 function counts(letters: string[] | string): Map<string, number> {
   const map = new Map<string, number>()
   for (const ch of letters) map.set(ch, (map.get(ch) ?? 0) + 1)
