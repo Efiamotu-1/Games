@@ -17,7 +17,7 @@ export interface Standing {
 /** What each player scored in one round, worked out from the words they handed in. */
 export function scoreRound(players: Player[], progress: RaceProgress[], payload: BlitzPayload, round: number): Record<string, FrozenEntry> {
   const rack = rackFor(payload, round).letters
-  const submissions = new Map(progress.map((p) => [p.playerId, wordsByRound(p.result)]))
+  const submissions = new Map(progress.map((p) => [p.playerId, wordsByRound(p.result, payload.seed)]))
   // Only words the rack can actually make count, whatever a device sent.
   const valid = new Map<string, string[]>()
   for (const player of players) {

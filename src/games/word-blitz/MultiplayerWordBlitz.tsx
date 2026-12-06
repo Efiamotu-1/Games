@@ -100,7 +100,7 @@ function RoundScreen({ room, payload, selfId, onExit }: { room: Room; payload: B
     if (!myWords || mySubmitted || !selfPlaying) return
     let cancelled = false
     const attempt = () => {
-      if (!cancelled) submitRoundWords(room.code, selfId, round, myWords).catch(() => {})
+      if (!cancelled) submitRoundWords(room.code, selfId, seed, round, myWords).catch(() => {})
     }
     attempt()
     const interval = setInterval(attempt, 2000)
@@ -108,7 +108,7 @@ function RoundScreen({ room, payload, selfId, onExit }: { room: Room; payload: B
       cancelled = true
       clearInterval(interval)
     }
-  }, [myWords, mySubmitted, selfPlaying, room.code, selfId, round])
+  }, [myWords, mySubmitted, selfPlaying, room.code, selfId, round, seed])
 
   function handleScore(score: number, words: string[]) {
     const stamp = Date.now()

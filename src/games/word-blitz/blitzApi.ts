@@ -69,27 +69,34 @@ export async function pushLiveScore(roomCode: string, playerId: string, score: n
 }
 
 interface StoredResult {
+  /** Which game these words belong to (its seed). The table can't be cleared between games, so rows are labelled. */
+  game?: number
   blitz?: Record<string, string[]>
 }
 
-/** Records the words a player found in a round. Earlier rounds are kept. */
-export async function submitRoundWords(roomCode: string, playerId: string, round: number, words: string[]): Promise<void> {
+/** Records the words a player found in a round of this game. Earlier rounds of the same game are kept. */
+export async function submitRoundWords(roomCode: string, playerId: string, game: number, round: number, words: string[]): Promise<void> {
   const { data } = await supabase.from('race_progress').select('result').eq('player_id', playerId).maybeSingle()
-  const previous = ((data?.result ?? {}) as StoredResult).blitz ?? {}
-  // Already handed in (this may be a retry or a reload): keep what the player really submitted.
+  const stored = (data?.result ?? {}) as StoredResult
+  // Words left over from an earlier game in this room are ignored, never mixed in.
+  const previous = stored.game === game ? (stored.blitz ?? {}) : {}
+  // Already handed in during this game (a retry or a reload): keep what the player really submitted.
   if (previous[String(round)]) return
   const { error } = await supabase.from('race_progress').upsert({
     player_id: playerId,
     room_code: roomCode,
-    result: { blitz: { ...previous, [round]: words } },
+    result: { game, blitz: { ...previous, [round]: words } },
     updated_at: new Date().toISOString(),
   })
   if (error) throw error
 }
 
-/** What a player has submitted, by round number. A round that is missing hasn't been submitted. */
-export function wordsByRound(result: unknown): Record<string, string[]> {
-  const blitz = (result as StoredResult | null)?.blitz
+/** What a player has submitted in this game, by round number. A round that is missing hasn't been submitted. */
+export function wordsByRound(result: unknown, game: number): Record<string, string[]> {
+  const stored = result as StoredResult | null
+  // Anything from another game (or from before games were labelled) doesn't count.
+  if (!stored || stored.game !== game) return {}
+  const blitz = stored.blitz
   if (!blitz || typeof blitz !== 'object') return {}
   const out: Record<string, string[]> = {}
   for (const [round, words] of Object.entries(blitz)) {
