@@ -1,0 +1,83 @@
+import { supabase } from '../../shared/supabase'
+import { START_COUNTDOWN_SECONDS } from '../../shared/roomApi'
+import { randomSeed } from './rules'
+import type { BlitzPayload } from './types'
+
+function futureStartTime(): string {
+  return new Date(Date.now() + START_COUNTDOWN_SECONDS * 1000).toISOString()
+}
+
+export function newBlitzPayload(): BlitzPayload {
+  return { seed: randomSeed() }
+}
+
+/** Starts round 1 with a fresh rack seed. Clears the last game's words first so they can't show up in this one. */
+export async function startWordBlitz(code: string, payload: BlitzPayload): Promise<void> {
+  const { error: clearError } = await supabase.from('race_progress').delete().eq('room_code', code)
+  if (clearError) throw clearError
+  const { error } = await supabase
+    .from('rooms')
+    .update({ status: 'in-game', round_payload: payload, started_at: futureStartTime(), round_number: 1, eliminated_ids: [] })
+    .eq('code', code)
+  if (error) throw error
+}
+
+/** Moves to the next round. `expectedRound` means only the first client to try has any effect. */
+export async function advanceBlitzRound(code: string, expectedRound: number): Promise<void> {
+  const { error } = await supabase
+    .from('rooms')
+    .update({ started_at: futureStartTime(), round_number: expectedRound + 1 })
+    .eq('code', code)
+    .eq('round_number', expectedRound)
+    .eq('status', 'in-game')
+  if (error) throw error
+}
+
+/** Ends the game. Returns false if another client already did, so only one of them records the results. */
+export async function finishWordBlitz(code: string, expectedRound: number): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('rooms')
+    .update({ status: 'finished' })
+    .eq('code', code)
+    .eq('round_number', expectedRound)
+    .eq('status', 'in-game')
+    .select('code')
+  if (error) throw error
+  return !!data && data.length > 0
+}
+
+/** Shares the player's running score during a round so everyone sees the live board. Never touches their words. */
+export async function pushLiveScore(roomCode: string, playerId: string, score: number, wordCount: number): Promise<void> {
+  const { error } = await supabase
+    .from('race_progress')
+    .upsert({ player_id: playerId, room_code: roomCode, chars_typed: score, wpm: wordCount, updated_at: new Date().toISOString() })
+  if (error) throw error
+}
+
+interface StoredResult {
+  blitz?: Record<string, string[]>
+}
+
+/** Records the words a player found in a round. Earlier rounds are kept. */
+export async function submitRoundWords(roomCode: string, playerId: string, round: number, words: string[]): Promise<void> {
+  const { data } = await supabase.from('race_progress').select('result').eq('player_id', playerId).maybeSingle()
+  const previous = ((data?.result ?? {}) as StoredResult).blitz ?? {}
+  const { error } = await supabase.from('race_progress').upsert({
+    player_id: playerId,
+    room_code: roomCode,
+    result: { blitz: { ...previous, [round]: words } },
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw error
+}
+
+/** What a player has submitted, by round number. A round that is missing hasn't been submitted. */
+export function wordsByRound(result: unknown): Record<string, string[]> {
+  const blitz = (result as StoredResult | null)?.blitz
+  if (!blitz || typeof blitz !== 'object') return {}
+  const out: Record<string, string[]> = {}
+  for (const [round, words] of Object.entries(blitz)) {
+    if (Array.isArray(words)) out[round] = words.filter((w): w is string => typeof w === 'string' && w.length <= 12)
+  }
+  return out
+}

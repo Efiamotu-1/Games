@@ -3,7 +3,7 @@ import { useRoomLeaderboard } from '../shared/roomLeaderboard'
 const MEDALS = ['🥇', '🥈', '🥉']
 
 function scoreFor(entry: ReturnType<typeof useRoomLeaderboard>[number]): number {
-  if (entry.entryType === 'tournament' || entry.entryType === 'categories') {
+  if (entry.entryType === 'tournament' || entry.entryType === 'categories' || entry.entryType === 'word-blitz') {
     // Lower placement (1st) should sort first; give it a large synthetic
     // score so placement-based entries rank alongside/above strong race WPMs.
     return 1000 - (entry.placement ?? 999)
@@ -45,7 +45,9 @@ export default function RoomLeaderboard({ roomCode }: { roomCode: string }) {
                   ? `🏆 Tournament — ${placementLabel(entry.placement)} · ${entry.roundsPlayed ?? '?'} rounds`
                   : entry.entryType === 'categories'
                     ? `Categories — ${placementLabel(entry.placement)} · ${entry.roundsPlayed ?? '?'} rounds`
-                    : `${entry.wpm} WPM · ${entry.accuracyChar}% accuracy`}
+                    : entry.entryType === 'word-blitz'
+                      ? `Word Blitz — ${placementLabel(entry.placement)} · ${entry.roundsPlayed ?? '?'} rounds`
+                      : `${entry.wpm} WPM · ${entry.accuracyChar}% accuracy`}
               </p>
             </div>
             <span className="text-[10px] text-neutral-600 shrink-0">

@@ -9,6 +9,11 @@ import CategoriesModePicker from './categories/CategoriesModePicker'
 import { getRandomPrompt, type CategoryPrompt } from './categories/wordBank'
 import { startCategoriesRound } from './categories/categoriesApi'
 import { DEFAULT_CATEGORIES_MODE } from './categories/types'
+import WordBlitzSolo from './word-blitz/WordBlitzSolo'
+import MultiplayerWordBlitz from './word-blitz/MultiplayerWordBlitz'
+import WordBlitzModePicker from './word-blitz/WordBlitzModePicker'
+import { newBlitzPayload, startWordBlitz } from './word-blitz/blitzApi'
+import { DEFAULT_BLITZ_MODE, type BlitzPayload } from './word-blitz/types'
 import RapidRunGame from './rapid-run/RapidRunGame'
 import MultiplayerRapidRun from './rapid-run/MultiplayerRapidRun'
 import RapidRunModePicker from './rapid-run/RapidRunModePicker'
@@ -18,6 +23,10 @@ import MultiplayerTruthOrDare from './truth-or-dare/MultiplayerTruthOrDare'
 import TruthOrDareModePicker from './truth-or-dare/TruthOrDareModePicker'
 import { startTruthOrDare } from './truth-or-dare/todApi'
 import { DEFAULT_TOD_MODE, newTodPayload, type TodPayload } from './truth-or-dare/types'
+import MultiplayerTwentyQuestions from './twenty-questions/MultiplayerTwentyQuestions'
+import TwentyQuestionsModePicker from './twenty-questions/TwentyQuestionsModePicker'
+import { startTwentyQuestions } from './twenty-questions/twentyQApi'
+import { DEFAULT_TWENTYQ_MODE, newTwentyQPayload, type TwentyQPayload } from './twenty-questions/types'
 import { startAnomalyWatch } from './anomaly-watch/anomalyApi'
 import { newAnomalyPayload, type AnomalyPayload } from './anomaly-watch/rules'
 import { startRedLight } from './red-light-bodycam/redLightApi'
@@ -92,17 +101,18 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'word-blitz',
     name: 'Word Blitz',
-    tagline: 'Make words from random letters before time runs out.',
+    tagline: 'Make words from nine random letters before time runs out. Daily themed rack, or race your friends.',
     minPlayers: 2,
     maxPlayers: 12,
-    available: false,
-    supportsSolo: false,
-    soloComponent: null,
-    multiplayerComponent: null,
-    getStartPayload: null,
-    startGame: null,
-    defaultMode: {},
-    modePickerComponent: null,
+    available: true,
+    supportsSolo: true,
+    soloLabel: 'Practice Solo',
+    soloComponent: WordBlitzSolo,
+    multiplayerComponent: MultiplayerWordBlitz,
+    getStartPayload: newBlitzPayload,
+    startGame: (code, payload) => startWordBlitz(code, payload as BlitzPayload),
+    defaultMode: { ...DEFAULT_BLITZ_MODE },
+    modePickerComponent: WordBlitzModePicker,
   },
   {
     id: 'categories',
@@ -201,6 +211,21 @@ export const GAMES: GameDefinition[] = [
     startGame: (code, payload) => startTruthOrDare(code, payload as TodPayload),
     defaultMode: { ...DEFAULT_TOD_MODE },
     modePickerComponent: TruthOrDareModePicker,
+  },
+  {
+    id: 'twenty-questions',
+    name: '20 Questions',
+    tagline: 'One player thinks of something. Everyone else asks yes/no questions to work out what it is.',
+    minPlayers: 2,
+    maxPlayers: 10,
+    available: true,
+    supportsSolo: false,
+    soloComponent: null,
+    multiplayerComponent: MultiplayerTwentyQuestions,
+    getStartPayload: newTwentyQPayload,
+    startGame: (code, payload) => startTwentyQuestions(code, payload as TwentyQPayload),
+    defaultMode: { ...DEFAULT_TWENTYQ_MODE },
+    modePickerComponent: TwentyQuestionsModePicker,
   },
   {
     id: 'emoji-pictionary',
