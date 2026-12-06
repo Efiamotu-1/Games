@@ -92,9 +92,14 @@ export default function RackPlay({ rack, dictionary, endsAt, roundSeconds, theme
     setFeedback({ text, good, key: Date.now() })
   }
 
-  function submit() {
+  /** Keeps the cursor (and a phone's keyboard) in the word box, so no time is lost tapping it again. */
+  function keepFocus() {
+    inputRef.current?.focus({ preventScroll: true })
+  }
+
+  function submit(word: string = typed) {
+    keepFocus()
     if (ended.current) return
-    const word = typed
     if (word.length === 0) return
     setTyped('')
     if (word.length < MIN_WORD_LENGTH) return say(`Use at least ${MIN_WORD_LENGTH} letters`, false)
@@ -115,7 +120,7 @@ export default function RackPlay({ rack, dictionary, endsAt, roundSeconds, theme
   function addTile(tile: number) {
     if (usedTiles.has(tile) || ended.current) return
     setTyped((t) => t + rack[tile])
-    inputRef.current?.focus()
+    keepFocus()
   }
 
   const urgent = remaining <= 10
@@ -147,6 +152,7 @@ export default function RackPlay({ rack, dictionary, endsAt, roundSeconds, theme
             <button
               key={tile}
               type="button"
+              onPointerDown={(e) => e.preventDefault()}
               onClick={() => addTile(tile)}
               className={`aspect-square rounded-lg sm:rounded-xl border text-xl sm:text-3xl font-bold uppercase transition-all select-none ${
                 usedTiles.has(tile)
@@ -163,7 +169,16 @@ export default function RackPlay({ rack, dictionary, endsAt, roundSeconds, theme
           <input
             ref={inputRef}
             value={typed}
-            onChange={(e) => setTyped(sanitize(e.target.value, rack))}
+            onChange={(e) => {
+              const raw = e.target.value
+              // Phone keyboards often don't report Enter or Space as keys, so catch them in the text itself.
+              if (/[\s\n]/.test(raw)) {
+                submit(sanitize(raw, rack))
+                return
+              }
+              setTyped(sanitize(raw, rack))
+            }}
+            enterKeyHint="send"
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
@@ -198,16 +213,21 @@ export default function RackPlay({ rack, dictionary, endsAt, roundSeconds, theme
         <div className="grid grid-cols-3 gap-2">
           <button
             type="button"
-            onClick={() => setTyped('')}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setTyped('')
+              keepFocus()
+            }}
             className="py-2.5 rounded-xl border border-neutral-700 text-sm text-neutral-300 hover:border-neutral-500 transition-colors"
           >
             Clear
           </button>
           <button
             type="button"
+            onPointerDown={(e) => e.preventDefault()}
             onClick={() => {
               setOrder(shuffleOrder(rack.length))
-              inputRef.current?.focus()
+              keepFocus()
             }}
             className="py-2.5 rounded-xl border border-neutral-700 text-sm text-neutral-300 hover:border-neutral-500 transition-colors"
           >
@@ -215,7 +235,8 @@ export default function RackPlay({ rack, dictionary, endsAt, roundSeconds, theme
           </button>
           <button
             type="button"
-            onClick={submit}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => submit()}
             className="py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-sm font-semibold text-white transition-colors"
           >
             Enter

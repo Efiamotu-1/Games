@@ -1,11 +1,14 @@
 import { supabase } from '../../shared/supabase'
-import { normalizeAnswer, type CategoryPrompt } from './wordBank'
+import { serverNow, syncServerTime } from '../../shared/serverTime'
+import type { CategoryPrompt } from './wordBank'
 import type { CategoriesSubmission } from './types'
 
 const START_COUNTDOWN_SECONDS = 3
 
-function futureStartTime(): string {
-  return new Date(Date.now() + START_COUNTDOWN_SECONDS * 1000).toISOString()
+/** The start moment on the server's clock, so every device counts down to the same instant. */
+async function futureStartTime(): Promise<string> {
+  await syncServerTime()
+  return new Date(serverNow() + START_COUNTDOWN_SECONDS * 1000).toISOString()
 }
 
 /**
@@ -29,7 +32,7 @@ export async function startCategoriesRound(code: string, prompt: CategoryPrompt)
     .update({
       status: 'in-game',
       round_payload: prompt,
-      started_at: futureStartTime(),
+      started_at: await futureStartTime(),
       round_number: 1,
     })
     .eq('code', code)
@@ -46,7 +49,7 @@ export async function advanceCategoriesRound(
     .from('rooms')
     .update({
       round_payload: nextPrompt,
-      started_at: futureStartTime(),
+      started_at: await futureStartTime(),
       round_number: expectedRound + 1,
     })
     .eq('code', code)
@@ -119,33 +122,24 @@ export function fastestValid(submissions: CategoriesSubmission[]): CategoriesSub
   return valid[0] ?? null
 }
 
-/**
- * Scores a completed round. Every valid answer earns a point, with one bonus point if nobody else typed the same
- * word and another for the fastest valid answer.
- */
-export async function scoreCategoriesRound(
-  roundNumber: number,
-  submissions: CategoriesSubmission[],
-): Promise<void> {
-  const validAnswerCounts = new Map<string, number>()
-  for (const s of submissions) {
-    if (!s.isValid) continue
-    const key = normalizeAnswer(s.answer)
-    validAnswerCounts.set(key, (validAnswerCounts.get(key) ?? 0) + 1)
-  }
-
+/** One point for a valid answer, and one more for whoever gave a valid answer first. Nothing else. */
+export function computeRoundScores(submissions: CategoriesSubmission[]): { playerId: string; score: number }[] {
   const fastest = fastestValid(submissions)
+  return submissions.map((s) => ({
+    playerId: s.playerId,
+    score: s.isValid ? 1 + (s.playerId === fastest?.playerId ? 1 : 0) : 0,
+  }))
+}
 
-  const updates = submissions.map((s) => {
-    const key = normalizeAnswer(s.answer)
-    const isUnique = s.isValid ? (validAnswerCounts.get(key) ?? 0) === 1 : true
-    const score = s.isValid ? 1 + (isUnique ? 1 : 0) + (s.playerId === fastest?.playerId ? 1 : 0) : 0
-    return supabase
+/** Scores a completed round. */
+export async function scoreCategoriesRound(roundNumber: number, submissions: CategoriesSubmission[]): Promise<void> {
+  const updates = computeRoundScores(submissions).map(({ playerId, score }) =>
+    supabase
       .from('categories_submissions')
-      .update({ is_unique: isUnique, score, scored: true })
-      .eq('player_id', s.playerId)
-      .eq('round_number', roundNumber)
-  })
+      .update({ is_unique: false, score, scored: true })
+      .eq('player_id', playerId)
+      .eq('round_number', roundNumber),
+  )
 
   const results = await Promise.all(updates)
   const failed = results.find((r) => r.error)

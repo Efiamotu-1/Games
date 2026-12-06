@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { serverNow, syncServerTime } from '../../shared/serverTime'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import type { Room } from '../../shared/types'
 import { leaveRoom } from '../../shared/roomApi'
@@ -39,9 +40,15 @@ function isCategoryPrompt(value: unknown): value is CategoryPrompt {
 
 export default function MultiplayerCategories({ room, selfId, onExit }: MultiplayerCategoriesProps) {
   const [, forceTick] = useState(0)
+  const [clockReady, setClockReady] = useState(false)
   const prompt = isCategoryPrompt(room.roundPayload) ? room.roundPayload : null
 
-  if (!prompt || !room.startedAt) {
+  // Everything is timed on the server's clock so the countdown, the hint and "fastest" are the same for everyone.
+  useEffect(() => {
+    syncServerTime().then(() => setClockReady(true))
+  }, [])
+
+  if (!prompt || !room.startedAt || !clockReady) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
         <p className="text-neutral-400 animate-pulse">Preparing the round…</p>
@@ -49,9 +56,9 @@ export default function MultiplayerCategories({ room, selfId, onExit }: Multipla
     )
   }
 
-  if (isCountingDown(room.startedAt)) {
+  if (isCountingDown(room.startedAt, serverNow)) {
     return (
-      <RaceCountdown startedAt={room.startedAt} label={`Round ${room.roundNumber} starting`} onDone={() => forceTick((n) => n + 1)} />
+      <RaceCountdown startedAt={room.startedAt} label={`Round ${room.roundNumber} starting`} onDone={() => forceTick((n) => n + 1)} now={serverNow} />
     )
   }
 
@@ -71,15 +78,13 @@ function RoundScreen({
 }) {
   const mode = toCategoriesMode(room.mode)
   const roundNumber = room.roundNumber
-  const [startedAt] = useState(() => room.startedAt ?? Date.now())
+  const [startedAt] = useState(() => room.startedAt ?? serverNow())
   const [remaining, setRemaining] = useState(ROUND_SECONDS)
   const [answer, setAnswer] = useState('')
   const answerRef = useRef('')
   const hintWord = hintFor(prompt)
   const elapsed = ROUND_SECONDS - remaining
   const submitted = useRef(false)
-  // When the answer box appeared on this device, for timing the answer without trusting the device's clock.
-  const [shownAt] = useState(() => performance.now())
   const scoringStarted = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const submissions = useCategoriesSubmissions(room.code)
@@ -101,7 +106,7 @@ function RoundScreen({
   useEffect(() => {
     if (submitted.current || room.status === 'finished') return
     const interval = setInterval(() => {
-      const left = ROUND_SECONDS - (Date.now() - startedAt) / 1000
+      const left = ROUND_SECONDS - (serverNow() - startedAt) / 1000
       setRemaining(Math.max(0, left))
       if (left <= 0) submit()
     }, 100)
@@ -116,9 +121,8 @@ function RoundScreen({
     const valid = isValidAnswer(prompt.category, prompt.letter, currentAnswer)
     try {
       if (currentAnswer.trim()) {
-        // Round start plus this player's own thinking time, so a fast or slow device clock doesn't decide who was first.
-        const answeredAt = startedAt + (performance.now() - shownAt)
-        await submitCategoriesAnswer(room.code, selfId, roundNumber, currentAnswer.trim(), valid, answeredAt)
+        // When the answer was given, on the server's clock, so a fast or slow device clock doesn't decide who was first.
+        await submitCategoriesAnswer(room.code, selfId, roundNumber, currentAnswer.trim(), valid, serverNow())
       } else {
         await submitCategoriesTimeout(room.code, selfId, roundNumber)
       }
@@ -168,7 +172,7 @@ function RoundScreen({
         {roundNumber === 1 && (
           <p className="text-center text-sm text-neutral-400 bg-neutral-900/60 border border-neutral-800 rounded-xl px-4 py-3">
             Name something in <span className="text-neutral-200 font-medium">{prompt.category}</span> that starts with the
-            letter shown. A valid answer scores 1 point, plus 1 if nobody else typed the same word, plus 1 for being the fastest.
+            letter shown. A valid answer scores 1 point, plus 1 more for the fastest valid answer.
           </p>
         )}
 
@@ -439,7 +443,6 @@ function RoundResults({
                   <p className="text-xs text-neutral-500 truncate">
                     {s?.answer ? `"${s.answer}"` : 'No answer'}
                     {s?.answer && !s.isValid && ' · not valid'}
-                    {s?.answer && s.isValid && s.isUnique && ' · unique +1'}
                     {s?.answer && s.isValid && p.id === fastestId && ' · fastest +1'}
                   </p>
                 </div>

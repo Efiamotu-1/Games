@@ -5,20 +5,22 @@ interface RaceCountdownProps {
   label?: string
   hint?: string
   onDone?: () => void
+  /** The clock `startedAt` is measured on. Defaults to this device's clock. */
+  now?: () => number
 }
 
 /**
  * Shows a synced countdown to `startedAt` (a shared server timestamp, so
  * every player sees the same number regardless of their own clock drift).
  */
-export default function RaceCountdown({ startedAt, label, hint = 'Get ready to type…', onDone }: RaceCountdownProps) {
-  const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.ceil((startedAt - Date.now()) / 1000)))
+export default function RaceCountdown({ startedAt, label, hint = 'Get ready to type…', onDone, now = Date.now }: RaceCountdownProps) {
+  const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.ceil((startedAt - now()) / 1000)))
 
   useEffect(() => {
     const interval = setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((startedAt - Date.now()) / 1000))
+      const remaining = Math.max(0, Math.ceil((startedAt - now()) / 1000))
       setSecondsLeft(remaining)
-      if (Date.now() >= startedAt) {
+      if (now() >= startedAt) {
         clearInterval(interval)
         onDone?.()
       }
@@ -38,6 +40,6 @@ export default function RaceCountdown({ startedAt, label, hint = 'Get ready to t
   )
 }
 
-export function isCountingDown(startedAt: number | null): boolean {
-  return startedAt !== null && Date.now() < startedAt
+export function isCountingDown(startedAt: number | null, now: () => number = Date.now): boolean {
+  return startedAt !== null && now() < startedAt
 }

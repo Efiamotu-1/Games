@@ -18,8 +18,8 @@ export default function CategoriesModePicker({ mode, onChange, disabled }: ModeP
           with that letter.
         </p>
         <ul className="list-disc space-y-1 pl-4">
-          <li>A valid answer scores 1 point, plus 1 if nobody else typed it, plus 1 for being the fastest.</li>
-          <li>A hint appears after 8 seconds and fills in until only one letter is missing.</li>
+          <li>A valid answer scores 1 point, plus 1 more for the fastest valid answer.</li>
+          <li>Everyone sees the same hint word at the same moment. It appears after 8 seconds and fills in until only one letter is missing.</li>
           <li>The next round starts by itself.</li>
         </ul>
         <p>Categories: {CATEGORIES.join(', ')}.</p>
