@@ -8,7 +8,7 @@ const MEDALS = ['🥇', '🥈', '🥉']
 type Period = 'today' | 'yesterday' | 'all'
 
 const PERIODS: { id: Period; label: string; title: string; empty: string }[] = [
-  { id: 'today', label: 'Today', title: "Today's ranking", empty: 'No games finished yet. Every game you play here counts.' },
+  { id: 'today', label: 'Today', title: "Ranking", empty: 'No games finished yet. Every game you play here counts.' },
   { id: 'yesterday', label: 'Yesterday', title: "Yesterday's ranking", empty: 'No games were finished yesterday.' },
   { id: 'all', label: 'All time', title: 'All-time ranking', empty: 'No games finished yet. Every game you play here counts.' },
 ]
