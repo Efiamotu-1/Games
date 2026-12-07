@@ -53,7 +53,7 @@ export default function PlayerEmail({ roomCode, playerId, saved }: { roomCode: s
         </button>
       </div>
       {error && <p className="text-xs text-rose-400">{error}</p>}
-      <p className="text-xs text-neutral-500">Only a scrambled code is saved, never the address. Leave it empty to remove it.</p>
+      <p className="text-xs text-neutral-500">It can be made up. Choose one only you would use and remember it, because your points are tied to it. We never save the address itself. Leave it empty to remove it.</p>
     </div>
   )
 }

@@ -385,7 +385,7 @@ function JoinScreen({
               className="w-full rounded-xl border border-neutral-700 bg-neutral-950 px-4 py-3 text-sm outline-none focus:border-violet-400 transition-colors"
             />
             <p className="mt-1.5 text-xs text-neutral-500">
-              Keeps your ranking points if you switch phone or browser. Only a scrambled code is saved, never the address.
+              It can be made up. Choose one only you would use and remember it, because your points are tied to it. We never save the address itself.
             </p>
           </div>
 
