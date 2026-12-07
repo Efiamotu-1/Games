@@ -2,7 +2,7 @@ import { audio, noise } from './sound'
 
 /**
  * Soft background music: short pieces that take turns, each for a few minutes. The Afro-fusion groove opens, then
- * they come in a new order every time round.
+ * the calm pieces and the other beats come in a new order every time round.
  * The chords of a piece repeat, but the melody over them is made up as it plays, so a long session doesn't hear the
  * same thing again and again. It is all made in the browser, so there are no audio files.
  */
@@ -21,8 +21,30 @@ interface Piece {
   tone: OscillatorType
   /** Chords as MIDI note numbers (60 is middle C), each with the notes the melody may use over it. */
   bars: { chord: number[]; melody: number[] }[]
-  /** Adds log drum, kick, rim and shaker under the chords. */
-  groove?: boolean
+  /** A beat under the chords. */
+  groove?: Groove
+}
+
+/** Which of a bar's sixteen steps (0 to 15) each part plays on. */
+interface Groove {
+  /** How late every other step lands, as a share of a step. */
+  swing: number
+  /** Where the upper notes of the chord are plucked. */
+  stabs: number[]
+  /** Bass or log drum: the step, and its pitch as a multiple of the chord's root. */
+  bass: [number, number][]
+  /** Extra bass hits in the last bar of each time round. */
+  fill?: [number, number][]
+  /** How far above its pitch a bass note starts. A big drop sounds like a log drum, a small one like a bass. */
+  drop: number
+  bassSeconds: number
+  bassVolume: number
+  kick: number[]
+  rim: number[]
+  shaker: number[]
+  /** Steps in `shaker` that are louder. */
+  accents: number[]
+  melody: number[]
 }
 
 const bar = (chord: number[], melody: number[]) => ({ chord, melody })
@@ -60,12 +82,55 @@ export const PIECES: Piece[] = [
   ] },
 ]
 
-/** Our own mellow Afro-fusion loop, at 104 beats a minute. */
-const AFRO: Piece = { barSeconds: 240 / 104, busy: 0.55, tone: 'sine', groove: true, bars: [
+const every = (gap: number, from = 0) => Array.from({ length: Math.ceil((16 - from) / gap) }, (_, i) => from + i * gap)
+
+const beat = (bpm: number, busy: number, groove: Groove, bars: Piece['bars']): Piece => ({ barSeconds: 240 / bpm, busy, tone: 'sine', groove, bars })
+
+// Our own loops in the style of each kind of music. The first is Afro-fusion, which opens.
+const AFRO = beat(104, 0.55, {
+  swing: 0.16, stabs: [3, 6, 11], bass: [[0, 1], [3, 1], [6, 1.5], [10, 1], [13, 2]], fill: [[14, 1.5], [15, 1]],
+  drop: 2.2, bassSeconds: 0.34, bassVolume: 0.11, kick: [0, 8], rim: [4, 7, 12], shaker: every(1), accents: every(4, 2), melody: [2, 5, 8, 11, 14],
+}, [
   bar([50, 54, 57, 61], [73, 76, 78, 81]), bar([49, 52, 56, 59], [71, 73, 76, 80]),
   bar([47, 50, 54, 57], [69, 73, 74, 78]), bar([52, 57, 59, 62], [71, 74, 76, 81]),
-] }
-PIECES.push(AFRO)
+])
+
+const BEATS: Piece[] = [
+  AFRO,
+  // Reggaeton: the dembow rhythm
+  beat(92, 0.45, {
+    swing: 0, stabs: [2, 10], bass: [[0, 1], [6, 1], [8, 1], [14, 1.5]],
+    drop: 1.3, bassSeconds: 0.3, bassVolume: 0.08, kick: [0, 4, 8, 12], rim: [3, 6, 11, 14], shaker: every(2), accents: [], melody: [0, 5, 8, 13],
+  }, [
+    bar([45, 52, 57, 60], [69, 72, 76, 81]), bar([41, 48, 53, 57], [69, 72, 77, 81]),
+    bar([48, 52, 55, 60], [72, 76, 79, 84]), bar([43, 50, 55, 59], [71, 74, 79, 83]),
+  ]),
+  // Amapiano: a long log drum and jazzy chords
+  beat(112, 0.35, {
+    swing: 0.12, stabs: [2, 7, 10], bass: [[3, 1], [7, 1.5], [10, 1], [14, 1.2]], fill: [[12, 2], [15, 1.5]],
+    drop: 2.5, bassSeconds: 0.45, bassVolume: 0.09, kick: [0, 4, 8, 12], rim: [12], shaker: every(2), accents: every(4, 2), melody: [1, 6, 11],
+  }, [
+    bar([41, 45, 48, 52], [72, 76, 77, 81]), bar([40, 43, 47, 50], [71, 74, 76, 79]),
+    bar([38, 41, 45, 48], [69, 72, 77, 81]), bar([48, 52, 55, 59], [72, 76, 79, 83]),
+  ]),
+  // Dancehall: bouncy and bright
+  beat(96, 0.55, {
+    swing: 0.08, stabs: [2, 6, 10, 14], bass: [[0, 1], [3, 1], [8, 1], [11, 1.5]],
+    drop: 1.4, bassSeconds: 0.3, bassVolume: 0.08, kick: [0, 8], rim: [3, 6, 11, 14], shaker: every(2), accents: [], melody: [4, 7, 12, 15],
+  }, [
+    bar([43, 50, 55, 59], [71, 74, 79, 83]), bar([48, 52, 55, 60], [72, 76, 79, 84]),
+    bar([40, 47, 52, 55], [71, 76, 79, 83]), bar([50, 54, 57, 62], [74, 78, 81, 86]),
+  ]),
+  // Lo-fi hip hop: slow and laid back
+  beat(78, 0.5, {
+    swing: 0.28, stabs: [6], bass: [[0, 1], [7, 1], [10, 1.5]],
+    drop: 1.15, bassSeconds: 0.5, bassVolume: 0.07, kick: [0, 10], rim: [4, 12], shaker: every(2), accents: [], melody: [2, 6, 9, 14],
+  }, [
+    bar([48, 52, 55, 59], [71, 74, 76, 79]), bar([45, 48, 52, 55], [72, 74, 76, 79]),
+    bar([50, 53, 57, 60], [69, 72, 76, 77]), bar([43, 47, 50, 53], [71, 74, 77, 79]),
+  ]),
+]
+PIECES.push(...BEATS)
 
 const frequency = (note: number) => 440 * 2 ** ((note - 69) / 12)
 
@@ -114,26 +179,27 @@ function shake(ctx: BaseAudioContext, out: AudioNode, at: number, volume: number
 function scheduleGroove(ctx: BaseAudioContext, out: AudioNode, piece: Piece, index: number, at: number): void {
   const { barSeconds, busy, bars } = piece
   const { chord, melody } = bars[index % bars.length]
+  const groove = piece.groove!
   const step = barSeconds / 16
-  const time = (i: number) => at + (i + (i % 2) * 0.16) * step
+  const time = (i: number) => at + (i + (i % 2) * groove.swing) * step
 
   // A soft pad, with the upper notes plucked off the beat.
   for (const midi of chord) note(ctx, out, 'sine', midi, at, barSeconds + 0.4, 0.028, 0.25)
-  for (const i of [3, 6, 11]) {
+  for (const i of groove.stabs) {
     for (const midi of chord.slice(1)) note(ctx, out, 'triangle', midi + 12, time(i), 0.45, 0.009, 0.01)
   }
 
-  // The log drum follows the chord's root, with an extra run at the end of each time round.
   const root = frequency(chord[0] - 12)
-  const hits = [[0, 1], [3, 1], [6, 1.5], [10, 1], [13, 2]]
-  if (index % bars.length === bars.length - 1) hits.push([14, 1.5], [15, 1])
-  for (const [i, ratio] of hits) thump(ctx, out, root * ratio * 2.2, root * ratio, time(i), 0.34, 0.11)
+  const last = index % bars.length === bars.length - 1
+  for (const [i, ratio] of last ? [...groove.bass, ...(groove.fill ?? [])] : groove.bass) {
+    thump(ctx, out, root * ratio * groove.drop, root * ratio, time(i), groove.bassSeconds, groove.bassVolume)
+  }
 
-  for (const i of [0, 8]) thump(ctx, out, 130, 48, time(i), 0.22, 0.14)
-  for (const i of [4, 7, 12]) thump(ctx, out, 1700, 900, time(i), 0.05, 0.03)
-  for (let i = 0; i < 16; i++) shake(ctx, out, time(i), i % 4 === 2 ? 0.035 : 0.014)
+  for (const i of groove.kick) thump(ctx, out, 130, 48, time(i), 0.22, 0.12)
+  for (const i of groove.rim) thump(ctx, out, 1700, 900, time(i), 0.05, 0.025)
+  for (const i of groove.shaker) shake(ctx, out, time(i), groove.accents.includes(i) ? 0.03 : 0.012)
 
-  for (const i of [2, 5, 8, 11, 14]) {
+  for (const i of groove.melody) {
     if (Math.random() >= busy) continue
     note(ctx, out, 'sine', melody[Math.floor(Math.random() * melody.length)], time(i), 0.7, 0.03, 0.02)
   }
