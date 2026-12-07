@@ -26,6 +26,7 @@ import RaceCountdown, { isCountingDown } from './RaceCountdown'
 import ModeBadge from './ModeBadge'
 import { inOrder, recordGameResult } from '../../shared/ranking'
 import { hasHostControls } from '../../shared/hosting'
+import { play } from '../../shared/effects'
 
 interface EliminationTournamentProps {
   room: Room
@@ -149,6 +150,7 @@ function RoundScreen({
   async function submitResult(elapsedSeconds: number, finalTyped: string) {
     if (finished.current) return
     finished.current = true
+    play('finish')
     const result = scoreAttempt({
       target,
       typed: finalTyped,
@@ -178,6 +180,7 @@ function RoundScreen({
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     if (finished.current || timeUp) return
     const value = e.target.value
+    if (value.length > typed.length) play(value[value.length - 1] === target[value.length - 1] ? 'key' : 'mistake')
     const elapsedNow = (serverNow() - startedAt) / 1000
 
     if (mode.suddenDeath) {

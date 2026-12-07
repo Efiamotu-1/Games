@@ -6,7 +6,8 @@ import VoicePanel from './VoicePanel'
 import WaitingToJoin from './WaitingToJoin'
 import UpdateBanner from './UpdateBanner'
 import { ChatSlotContext } from './chatSlotContext'
-import { GAMES, ROOM_GAMES, type GameDefinition } from '../games/registry'
+import { GAMES, NO_MUSIC_GAMES, ROOM_GAMES, STAGE_GAMES, type GameDefinition } from '../games/registry'
+import SoundButton from './SoundButton'
 import { useRoom } from '../shared/useRoom'
 import { getOrCreatePlayerId } from '../shared/identity'
 import { claimHost, returnRoomToLobby, sitOut } from '../shared/roomApi'
@@ -65,21 +66,30 @@ export default function RoomScreen({
     if (needsHost && selfId) claimHost(selfId).catch(() => {})
   }, [needsHost, selfId])
 
-  if (room && selfId && joined && room.status !== 'lobby') {
-    return <PlayScreen room={room} game={game} selfId={selfId} onExit={onExit} />
-  }
-
+  // The sound button is outside the lobby/game switch, so the music carries on from one to the other.
   return (
     <>
-      <UpdateBanner />
-      <LobbyScreen
-        game={game}
-        room={room}
-        roomCode={roomCode}
-        notice={removed ? 'You were removed from this room.' : null}
-        onRoomReady={onRoomReady}
-        onExit={onExit}
-      />
+      {room && selfId && joined && room.status !== 'lobby' ? (
+        <PlayScreen room={room} game={game} selfId={selfId} onExit={onExit} />
+      ) : (
+        <>
+          <UpdateBanner />
+          <LobbyScreen
+            game={game}
+            room={room}
+            roomCode={roomCode}
+            notice={removed ? 'You were removed from this room.' : null}
+            onRoomReady={onRoomReady}
+            onExit={onExit}
+          />
+        </>
+      )}
+      {joined && (
+        <SoundButton
+          music={room?.status === 'lobby' || !NO_MUSIC_GAMES.includes(game.id)}
+          stage={room?.status === 'in-game' && STAGE_GAMES.includes(game.id)}
+        />
+      )}
     </>
   )
 }

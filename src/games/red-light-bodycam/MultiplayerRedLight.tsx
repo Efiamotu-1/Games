@@ -377,7 +377,7 @@ function liveStandings(
 
 function Standings({ rows }: { rows: Row[] }) {
   return (
-    <ol className="pointer-events-none absolute top-28 right-8 z-30 hidden w-44 space-y-1 font-mono text-xs sm:block">
+    <ol className="pointer-events-none absolute top-36 right-8 z-30 hidden w-44 space-y-1 font-mono text-xs sm:block">
       {rows.map((row, i) => (
         <li key={row.player.id} className="flex items-center gap-2 rounded bg-black/55 px-2 py-1">
           <span className="w-3 text-right text-white/50">{i + 1}</span>

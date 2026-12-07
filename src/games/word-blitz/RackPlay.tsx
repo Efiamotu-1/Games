@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { play } from '../../shared/effects'
 import { MIN_WORD_LENGTH, THEME_BONUS, pointsFor } from './rules'
 
 interface RackPlayProps {
@@ -56,6 +57,7 @@ export default function RackPlay({ rack, dictionary, endsAt, now = Date.now, rou
   const [remaining, setRemaining] = useState(() => Math.max(0, (endsAt - now()) / 1000))
   const foundRef = useRef<string[]>([])
   const ended = useRef(false)
+  const lastTick = useRef(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const onEndRef = useRef(onEnd)
   const onScoreRef = useRef(onScore)
@@ -72,8 +74,14 @@ export default function RackPlay({ rack, dictionary, endsAt, now = Date.now, rou
     const interval = setInterval(() => {
       const left = (endsAt - now()) / 1000
       setRemaining(Math.max(0, left))
+      const second = Math.ceil(left)
+      if (second >= 1 && second <= 5 && second !== lastTick.current) {
+        lastTick.current = second
+        play('tick')
+      }
       if (left <= 0 && !ended.current) {
         ended.current = true
+        play('timeUp')
         onEndRef.current(foundRef.current)
       }
     }, 100)
@@ -99,6 +107,7 @@ export default function RackPlay({ rack, dictionary, endsAt, now = Date.now, rou
   }, [typed, rack])
 
   function say(text: string, good: boolean) {
+    play(good ? 'right' : 'wrong')
     setFeedback({ text, good, key: Date.now() })
   }
 
@@ -129,6 +138,7 @@ export default function RackPlay({ rack, dictionary, endsAt, now = Date.now, rou
 
   function addTile(tile: number) {
     if (usedTiles.has(tile) || ended.current) return
+    play('key')
     setTyped((t) => t + rack[tile])
     keepFocus()
   }

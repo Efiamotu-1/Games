@@ -341,7 +341,7 @@ function Standings({
 }) {
   const totals = Object.fromEntries(Object.entries(scores).map(([id, s]) => [id, s.score]))
   return (
-    <ol className="pointer-events-none absolute top-28 right-8 z-50 hidden w-52 space-y-1 font-mono text-xs sm:block">
+    <ol className="pointer-events-none absolute top-36 right-8 z-50 hidden w-52 space-y-1 font-mono text-xs sm:block">
       {rank(players, totals).map((player, i) => {
         const entry = scores[player.id]
         return (

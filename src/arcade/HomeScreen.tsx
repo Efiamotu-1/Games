@@ -1,4 +1,5 @@
 import { GAMES } from '../games/registry'
+import SoundButton from './SoundButton'
 import { setTruthOrDareEnabled, useTruthOrDareEnabled } from '../shared/featureFlags'
 
 interface HomeScreenProps {
@@ -17,30 +18,33 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom 
           <span className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-violet-400 shadow-[0_0_12px_2px_rgba(167,139,250,0.7)]" />
           Party Arcade
         </div>
-        <button
-          role="switch"
-          aria-checked={truthOrDare}
-          onClick={() => setTruthOrDareEnabled(!truthOrDare)}
-          title="Shows or hides the Truth or Dare game on this device"
-          className={`flex items-center gap-2.5 rounded-full border py-1.5 pl-3 pr-1.5 text-xs font-semibold transition-colors opacity-1 ${
-            truthOrDare
-              ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200'
-              : 'border-neutral-700 text-neutral-300 hover:border-neutral-500'
-          }`}
-        >
-          {truthOrDare ? 'ON' : 'OFF'}
-          <span
-            className={`relative inline-block h-5 w-9 rounded-full transition-colors ${
-              truthOrDare ? 'bg-emerald-400' : 'bg-neutral-700'
+        <div className="flex items-center gap-3">
+          <button
+            role="switch"
+            aria-checked={truthOrDare}
+            onClick={() => setTruthOrDareEnabled(!truthOrDare)}
+            title="Shows or hides the Truth or Dare game on this device"
+            className={`flex items-center gap-2.5 rounded-full border py-1.5 pl-3 pr-1.5 text-xs font-semibold transition-colors opacity-1 ${
+              truthOrDare
+                ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200'
+                : 'border-neutral-700 text-neutral-300 hover:border-neutral-500'
             }`}
           >
+            {truthOrDare ? 'ON' : 'OFF'}
             <span
-              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
-                truthOrDare ? 'left-[1.1rem]' : 'left-0.5'
+              className={`relative inline-block h-5 w-9 rounded-full transition-colors ${
+                truthOrDare ? 'bg-emerald-400' : 'bg-neutral-700'
               }`}
-            />
-          </span>
-        </button>
+            >
+              <span
+                className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
+                  truthOrDare ? 'left-[1.1rem]' : 'left-0.5'
+                }`}
+              />
+            </span>
+          </button>
+          <SoundButton music inline />
+        </div>
       </header>
 
       <main className="w-full max-w-4xl flex-1 space-y-6 sm:space-y-8">

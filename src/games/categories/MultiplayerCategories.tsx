@@ -21,6 +21,7 @@ import { getRandomPrompt, hintFor, isValidAnswer, wordsFor, type CategoryPrompt 
 import { ROUND_SECONDS, toCategoriesMode } from './types'
 import { recordGameResult } from '../../shared/ranking'
 import { hasHostControls } from '../../shared/hosting'
+import { play } from '../../shared/effects'
 
 /** The hint opens with one letter, then fills in until only the last letter is missing. */
 const HINT_START_SECONDS = 8
@@ -91,6 +92,7 @@ function RoundScreen({
   const elapsed = ROUND_SECONDS - remaining
   const submitted = useRef(false)
   const scoringStarted = useRef(false)
+  const lastTick = useRef(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const submissions = useCategoriesSubmissions(room.code)
 
@@ -115,6 +117,11 @@ function RoundScreen({
     const interval = setInterval(() => {
       const left = ROUND_SECONDS - (serverNow() - startedAt) / 1000
       setRemaining(Math.max(0, left))
+      const second = Math.ceil(left)
+      if (!submitted.current && second >= 1 && second <= 5 && second !== lastTick.current) {
+        lastTick.current = second
+        play('tick')
+      }
       if (left <= 0) submit()
       if (left <= -SILENT_PLAYER_SECONDS) setGaveUp(true)
     }, 100)
@@ -304,6 +311,13 @@ function RoundResults({
   }))
   const ranked = [...totals].sort((a, b) => b.total - a.total)
   const fastestId = fastestValid(roundSubmissions)?.playerId
+
+  // How this round went for you, or a tune when the game is over.
+  const scoredPoints = !!roundSubmissions.find((s) => s.playerId === selfId)?.score
+  useEffect(() => {
+    play(room.status === 'finished' ? 'finish' : scoredPoints ? 'right' : 'wrong')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.status])
 
   async function next() {
     if (isLastRound) {

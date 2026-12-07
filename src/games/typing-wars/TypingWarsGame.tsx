@@ -1,3 +1,4 @@
+import { play } from '../../shared/effects'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TEXT_LENGTHS, TEXT_TYPES, toTextLength, toTextType, type AttemptResult, type TestConfig } from './types'
 import { bestFor, currentCombo, longestCombo, rankFor, winStreak } from './competitive'
@@ -289,6 +290,7 @@ function TypingScreen({
       correctionAttempts: correctionAttempts.current,
       config,
     })
+    play('finish')
     onFinish({
       ...result,
       bestCombo: longestCombo(target, finalTyped),
@@ -312,6 +314,7 @@ function TypingScreen({
     if (startedAt === null && value.length > 0) {
       setStartedAt(Date.now())
     }
+    if (value.length > typed.length) play(value[value.length - 1] === target[value.length - 1] ? 'key' : 'mistake')
     setTyped(value)
     if (value.length >= target.length) {
       const elapsed = startedAt ? (Date.now() - startedAt) / 1000 : 0

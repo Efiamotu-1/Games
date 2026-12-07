@@ -1,11 +1,12 @@
 import { Suspense } from 'react'
 import HomeScreen from './arcade/HomeScreen'
 import RoomScreen from './arcade/RoomScreen'
-import { GAMES } from './games/registry'
+import { GAMES, NO_MUSIC_GAMES, STAGE_GAMES } from './games/registry'
 import { useRouter } from './shared/router'
 import UpdateBanner from './arcade/UpdateBanner'
 import { leaveVoice } from './shared/voice'
 import DesktopOnly from './arcade/DesktopOnly'
+import SoundButton from './arcade/SoundButton'
 import { isTouchOnly } from './shared/touch'
 
 export default function App() {
@@ -22,9 +23,12 @@ export default function App() {
     if (game?.soloComponent) {
       const SoloComponent = game.soloComponent
       return (
-        <Suspense fallback={<LoadingScreen />}>
-          <SoloComponent onExit={goHome} />
-        </Suspense>
+        <>
+          <Suspense fallback={<LoadingScreen />}>
+            <SoloComponent onExit={goHome} />
+          </Suspense>
+          <SoundButton music={!NO_MUSIC_GAMES.includes(game.id)} stage={STAGE_GAMES.includes(game.id)} />
+        </>
       )
     }
     goHome()

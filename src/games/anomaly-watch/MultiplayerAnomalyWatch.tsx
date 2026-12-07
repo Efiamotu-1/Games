@@ -33,6 +33,7 @@ import {
 import { captureMouse } from './view'
 import { recordGameResult } from '../../shared/ranking'
 import { hasHostControls } from '../../shared/hosting'
+import { play } from '../../shared/effects'
 
 interface Props {
   room: Room
@@ -168,6 +169,14 @@ function Match({ room, payload, startedAt, selfId, onExit, saved }: MatchProps &
   }, [records])
 
   // Puts the player on the board at the start, and retries any dropped save at each debrief.
+  // The camera cutting out, and each report's verdict.
+  useEffect(() => {
+    if (phase === 'glitch') play('static')
+  }, [phase])
+  useEffect(() => {
+    if (feedback) play(feedback.outcome === 'false' ? 'wrong' : 'right')
+  }, [feedback])
+
   const checkpoint = over ? 'over' : phase === 'debrief' ? `debrief-${shift}` : 'start'
   useEffect(() => {
     save(recordsRef.current, checkpoint === 'over')

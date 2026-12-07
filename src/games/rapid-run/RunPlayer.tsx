@@ -1,3 +1,4 @@
+import { play } from '../../shared/effects'
 import { serverNow } from '../../shared/serverTime'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Question } from './questions'
@@ -62,6 +63,7 @@ export default function RunPlayer({
   const startedAt = useRef(startedAtProp ?? serverNow())
   const advanceTimer = useRef<number | undefined>(undefined)
   const finished = useRef(false)
+  const lastTick = useRef(0)
   const onFinishRef = useRef(onFinish)
   onFinishRef.current = onFinish
   const onProgressRef = useRef(onProgress)
@@ -71,6 +73,7 @@ export default function RunPlayer({
     if (finished.current) return
     finished.current = true
     window.clearTimeout(advanceTimer.current)
+    play(serverNow() - startedAt.current >= durationMs ? 'timeUp' : 'finish')
     const s = stats.current
     const seconds = Math.min(durationMs, serverNow() - startedAt.current) / 1000
     onFinishRef.current({
@@ -90,6 +93,7 @@ export default function RunPlayer({
       if (finished.current || !question || picked !== null) return
       const s = stats.current
       const right = index === question.correct
+      play(right ? 'right' : 'wrong')
       s.total += 1
       s.picks.push(index)
       s.stamps.push(serverNow())
@@ -135,6 +139,11 @@ export default function RunPlayer({
       const now = serverNow()
       const elapsed = now - startedAt.current
       setMsLeft(Math.max(0, durationMs - elapsed))
+      const second = Math.ceil((durationMs - elapsed) / 1000)
+      if (!finished.current && second >= 1 && second <= 5 && second !== lastTick.current) {
+        lastTick.current = second
+        play('tick')
+      }
 
       const s = stats.current
       s.stamps = s.stamps.filter((t) => now - t <= VELOCITY_WINDOW_MS)

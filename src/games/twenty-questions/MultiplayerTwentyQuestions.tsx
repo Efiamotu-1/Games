@@ -22,6 +22,7 @@ import {
   type TwentyQPayload,
 } from './types'
 import { hasHostControls } from '../../shared/hosting'
+import { play } from '../../shared/effects'
 
 export default function MultiplayerTwentyQuestions({ room, selfId, onExit }: MultiplayerGameProps) {
   const mode = toTwentyQMode(room.mode)
@@ -107,6 +108,14 @@ function RoundScreen({
     nextRound(roomCode, round, payload, mode).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stuck, isHost, round])
+
+  // A tune when the answer is revealed, and a tick for each new answer before that.
+  useEffect(() => {
+    if (phase === 'reveal') play('finish')
+  }, [phase])
+  useEffect(() => {
+    if (payload.log.length) play('tick')
+  }, [payload.log.length])
 
   useEffect(() => {
     logEnd.current?.scrollIntoView({ block: 'nearest' })

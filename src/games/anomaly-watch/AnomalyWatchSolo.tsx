@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AnomalyStage, { StagePanel } from './AnomalyStage'
 import HowToPlay from './HowToPlay'
+import { play } from '../../shared/effects'
 import { useNow } from '../../shared/useNow'
 import { useReports } from './hooks'
 import {
@@ -54,6 +55,15 @@ export default function AnomalyWatchSolo({ onExit }: { onExit: () => void }) {
     if (isPassed(records[shift] ?? EMPTY_RECORD, planShift(seed, shift))) passed++
     else battery--
   }
+
+  // The camera cutting out, each report's verdict, and the end of the patrol.
+  useEffect(() => {
+    if (run.status === 'running' && run.phase === 'glitch') play('static')
+    if (run.status === 'over') play('finish')
+  }, [run.status, run.phase])
+  useEffect(() => {
+    if (feedback) play(feedback.outcome === 'false' ? 'wrong' : 'right')
+  }, [feedback])
 
   const record = records[run.shift]
   const complete = !!record && isComplete(record, planShift(seed, run.shift))

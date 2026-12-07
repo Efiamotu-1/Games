@@ -334,5 +334,11 @@ export const GAMES: GameDefinition[] = [
   },
 ]
 
+/** Games played on a full-screen 3D stage. */
+export const STAGE_GAMES = ['anomaly-watch', 'red-light-bodycam', 'phantom-witness']
+
+/** Games where listening is part of playing, so no background music. */
+export const NO_MUSIC_GAMES = ['red-light-bodycam', 'phantom-witness']
+
 /** The games a room can play together. Whether one is hidden can change, so check that when listing them. */
 export const ROOM_GAMES = GAMES.filter((g) => g.available && g.multiplayerComponent)

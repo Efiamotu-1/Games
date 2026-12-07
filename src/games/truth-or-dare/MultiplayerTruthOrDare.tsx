@@ -15,6 +15,7 @@ import {
   type TodPayload,
 } from './types'
 import { hasHostControls } from '../../shared/hosting'
+import { play } from '../../shared/effects'
 
 export default function MultiplayerTruthOrDare({ room, selfId, onExit }: MultiplayerGameProps) {
   const mode = toTodMode(room.mode)
@@ -83,6 +84,9 @@ function TurnScreen({
   const activeStats: PlayerStats = (active && payload.stats[active.id]) || EMPTY_STATS
   const skipsLeft = Math.max(0, maxSkips - activeStats.skips)
   const truthLocked = activeStats.truthStreak >= MAX_TRUTH_STREAK
+
+  // A nudge when play passes to someone new.
+  useEffect(() => play('tick'), [turn])
 
   // If the player whose turn it is has left the room, the host moves play along.
   useEffect(() => {

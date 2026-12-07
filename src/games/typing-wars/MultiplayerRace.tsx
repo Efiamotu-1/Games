@@ -26,6 +26,7 @@ import PeekablePassage from './PeekablePassage'
 import RaceCountdown, { isCountingDown } from './RaceCountdown'
 import ModeBadge from './ModeBadge'
 import { hasHostControls } from '../../shared/hosting'
+import { play } from '../../shared/effects'
 
 interface MultiplayerRaceProps {
   room: Room
@@ -97,6 +98,7 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
   async function eliminate(elapsedSeconds: number, finalTyped: string) {
     if (finished.current) return
     finished.current = true
+    play('wrong')
     setEliminated(true)
     const result = scoreAttempt({
       target,
@@ -135,6 +137,7 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
   async function finish(elapsedSeconds: number, finalTyped: string) {
     if (finished.current) return
     finished.current = true
+    play('finish')
     const result = scoreAttempt({
       target,
       typed: finalTyped,
@@ -177,6 +180,7 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     if (finished.current) return
     const value = e.target.value
+    if (value.length > typed.length) play(value[value.length - 1] === target[value.length - 1] ? 'key' : 'mistake')
     const elapsedNow = (serverNow() - startedAt) / 1000
 
     if (mode.suddenDeath) {
