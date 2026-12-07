@@ -4,6 +4,7 @@ import MultiplayerRace from './typing-wars/MultiplayerRace'
 import TypingWarsModePicker from './typing-wars/TypingWarsModePicker'
 import { startTypingRace } from './typing-wars/raceStart'
 import { DEFAULT_RACE_MODE } from './typing-wars/types'
+import CategoriesSolo from './categories/CategoriesSolo'
 import MultiplayerCategories from './categories/MultiplayerCategories'
 import CategoriesModePicker from './categories/CategoriesModePicker'
 import { getRandomPrompt, type CategoryPrompt } from './categories/wordBank'
@@ -121,8 +122,8 @@ export const GAMES: GameDefinition[] = [
     minPlayers: 2,
     maxPlayers: 12,
     available: true,
-    supportsSolo: false,
-    soloComponent: null,
+    supportsSolo: true,
+    soloComponent: CategoriesSolo,
     multiplayerComponent: MultiplayerCategories,
     getStartPayload: getRandomPrompt,
     startGame: (code, payload) => startCategoriesRound(code, payload as CategoryPrompt),
