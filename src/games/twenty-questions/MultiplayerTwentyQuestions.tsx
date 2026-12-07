@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MultiplayerGameProps } from '../registry'
 import type { Player, Room } from '../../shared/types'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
+import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { leaveRoom } from '../../shared/roomApi'
 import { endTwentyQuestionsGame, nextRound, rematchTwentyQuestions, writeRound } from './twentyQApi'
 import { recordGameResult } from '../../shared/ranking'
@@ -20,12 +21,13 @@ import {
   type TwentyQMode,
   type TwentyQPayload,
 } from './types'
+import { hasHostControls } from '../../shared/hosting'
 
 export default function MultiplayerTwentyQuestions({ room, selfId, onExit }: MultiplayerGameProps) {
   const mode = toTwentyQMode(room.mode)
   const payload: TwentyQPayload = isTwentyQPayload(room.roundPayload) ? room.roundPayload : newTwentyQPayload()
   const self = room.players.find((p) => p.id === selfId)
-  const isHost = self?.isHost ?? false
+  const isHost = hasHostControls(self)
 
   if (room.status === 'finished') {
     return <FinalResults room={room} payload={payload} selfId={selfId} isHost={isHost} onExit={onExit} />
@@ -520,6 +522,8 @@ function FinalResults({
             </div>
           ))}
         </div>
+
+        <RoomLeaderboard roomCode={room.code} />
 
         <div className="flex flex-col gap-3 sm:flex-row">
           {isHost && (

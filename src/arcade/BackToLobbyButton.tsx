@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { returnRoomToLobby } from '../shared/roomApi'
 import type { Room } from '../shared/types'
+import { hasHostControls } from '../shared/hosting'
 
 /**
  * On a game's final results: the host takes the whole room back to the lobby to pick the next game (or change the
@@ -9,7 +10,7 @@ import type { Room } from '../shared/types'
 export default function BackToLobbyButton({ room, selfId }: { room: Room; selfId: string }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const isHost = room.players.find((p) => p.id === selfId)?.isHost ?? false
+  const isHost = hasHostControls(room.players.find((p) => p.id === selfId))
 
   if (!isHost) {
     return <p className="flex-1 self-center text-center text-xs text-neutral-500">Stay here: the host picks the next game.</p>

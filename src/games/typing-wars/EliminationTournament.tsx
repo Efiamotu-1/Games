@@ -25,6 +25,7 @@ import PeekablePassage from './PeekablePassage'
 import RaceCountdown, { isCountingDown } from './RaceCountdown'
 import ModeBadge from './ModeBadge'
 import { inOrder, recordGameResult } from '../../shared/ranking'
+import { hasHostControls } from '../../shared/hosting'
 
 interface EliminationTournamentProps {
   room: Room
@@ -33,6 +34,9 @@ interface EliminationTournamentProps {
 }
 
 const PROGRESS_THROTTLE_MS = 250
+
+/** How long past the end of a round to wait for a player whose device has gone quiet (locked, or lost signal). */
+const SILENT_PLAYER_SECONDS = 6
 
 export default function EliminationTournament({ room, selfId, onExit }: EliminationTournamentProps) {
   const mode: RaceMode = toRaceMode(room.mode)
@@ -112,6 +116,7 @@ function RoundScreen({
 
   const timeLeft = Math.max(0, mode.roundSeconds - elapsed)
   const timeUp = timeLeft <= 0
+  const gaveUp = elapsed >= mode.roundSeconds + SILENT_PLAYER_SECONDS
 
   useEffect(() => {
     initRaceProgress(room.code, selfId).catch(() => {})
@@ -223,7 +228,7 @@ function RoundScreen({
 
     const survivorIds = survivors.map((p) => p.id)
     const allSubmitted = survivorIds.every((id) => progress.find((pr) => pr.playerId === id)?.finished)
-    if (!allSubmitted) return
+    if (!allSubmitted && !gaveUp) return
 
     advancing.current = true
     ;(async () => {
@@ -241,22 +246,19 @@ function RoundScreen({
       const remaining = survivors.length - 1
 
       try {
-        if (remaining <= 1) {
-          await advanceEliminationRound(room.code, room.roundNumber, nextEliminatedIds, room.passage ?? '')
-          await finishTournament(room.code)
-        } else {
-          await advanceEliminationRound(
-            room.code,
-            room.roundNumber,
-            nextEliminatedIds,
-            buildPassage(mode.textType, mode.length),
-          )
-        }
+        // After the last round FinishingUp saves the results, then marks the tournament finished. Finishing it here
+        // as well could get in first, and the tournament would never reach the ranking.
+        await advanceEliminationRound(
+          room.code,
+          room.roundNumber,
+          nextEliminatedIds,
+          remaining <= 1 ? (room.passage ?? '') : buildPassage(mode.textType, mode.length),
+        )
       } catch {
         // Another client already advanced this round — safe to ignore.
       }
     })()
-  }, [timeUp, progress, survivors, room.code, room.eliminatedIds, room.passage, room.roundNumber, mode.textType, mode.length])
+  }, [timeUp, gaveUp, progress, survivors, room.code, room.eliminatedIds, room.passage, room.roundNumber, mode.textType, mode.length])
 
   const roundResults = [...survivors]
     .map((p) => ({ player: p, progress: progress.find((pr) => pr.playerId === p.id) }))
@@ -419,11 +421,13 @@ function FinishingUp({ room, selfId, winner }: { room: Room; selfId: string; win
   const advancing = useRef(false)
   const self = room.players.find((p) => p.id === selfId)
   const isHost = self?.isHost ?? false
+  const controls = hasHostControls(self)
 
   useEffect(() => {
-    if (!isHost || advancing.current || room.status === 'finished') return
-    advancing.current = true
-    ;(async () => {
+    if (advancing.current || room.status === 'finished') return
+    // The host records the results. If that hasn't happened after a few seconds the co-host does, then anyone.
+    const timer = window.setTimeout(async () => {
+      advancing.current = true
       const placements = [
         ...(winner ? [winner] : []),
         ...[...room.eliminatedIds].reverse().map((id) => room.players.find((p) => p.id === id)).filter(Boolean),
@@ -445,10 +449,11 @@ function FinishingUp({ room, selfId, winner }: { room: Room; selfId: string; win
       )
 
       await finishTournament(room.code)
-    })()
+    }, isHost ? 0 : controls ? 6000 : 12000)
+    return () => window.clearTimeout(timer)
   // The room details used here don't change during a game.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHost, room.code, room.status, room.eliminatedIds, room.players, room.gameId, room.mode, room.roundNumber, winner])
+  }, [controls, isHost, room.code, room.status, room.eliminatedIds, room.players, room.gameId, room.mode, room.roundNumber, winner])
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 text-center">
@@ -462,7 +467,7 @@ function FinishingUp({ room, selfId, winner }: { room: Room; selfId: string; win
 
 function TournamentResults({ room, selfId, onExit }: { room: Room; selfId: string; onExit: () => void }) {
   const self = room.players.find((p) => p.id === selfId)
-  const isHost = self?.isHost ?? false
+  const isHost = hasHostControls(self)
   const [rematching, setRematching] = useState(false)
 
   // Elimination order: last eliminated = runner-up, first eliminated = last place.

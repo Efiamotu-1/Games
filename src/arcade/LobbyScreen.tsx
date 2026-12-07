@@ -10,6 +10,7 @@ import RoomLeaderboard from './RoomLeaderboard'
 import RoomChat from './RoomChat'
 import VoicePanel from './VoicePanel'
 import { leaveVoice } from '../shared/voice'
+import { hasHostControls } from '../shared/hosting'
 
 interface LobbyScreenProps {
   /** The game the room has picked (or will start with, before the room exists). */
@@ -77,8 +78,9 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
 
   const currentRoom = room
   const self = currentRoom.players.find((p) => p.id === selfId)
+  const controls = hasHostControls(self)
   const tooMany = currentRoom.players.length > game.maxPlayers
-  const allReady = currentRoom.players.length >= game.minPlayers && !tooMany && currentRoom.players.every((p) => p.ready)
+  const allReady = currentRoom.players.length >= game.minPlayers && !tooMany && currentRoom.players.every((p) => p.ready || (controls && p.id === selfId))
   const ModePicker = game.modePickerComponent
   const inviteUrl = `${window.location.origin}/room/${room.code}`
 
@@ -157,12 +159,17 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
                       Host
                     </span>
                   )}
+                  {p.isCoHost && (
+                    <span className="text-[10px] uppercase tracking-wide text-sky-300/80 border border-sky-400/25 rounded-full px-2 py-0.5 shrink-0">
+                      Co-host
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-3 shrink-0 ml-2">
                   <span className={`text-xs font-medium ${p.ready ? 'text-emerald-400' : 'text-neutral-500'}`}>
                     {p.ready ? 'Ready' : 'Not ready'}
                   </span>
-                  {self?.isHost && p.id !== selfId && (
+                  {controls && p.id !== selfId && (
                     <button
                       onClick={() => remove(p.id, p.nickname)}
                       aria-label={`Remove ${p.nickname}`}
@@ -180,7 +187,7 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
         <GamePicker
           current={game}
           playerCount={room.players.length}
-          isHost={!!self?.isHost}
+          isHost={controls}
           onPick={(next) => {
             setStartError(null)
             changeRoomGame(currentRoom.code, next.id, next.defaultMode).catch(() =>
@@ -192,12 +199,12 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
         {ModePicker && (
           <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-5">
             <p className="text-sm font-medium text-neutral-300 mb-3">
-              Mode {!self?.isHost && <span className="text-neutral-500 font-normal">(set by host)</span>}
+              Mode {!controls && <span className="text-neutral-500 font-normal">(set by host)</span>}
             </p>
             <ModePicker
               key={game.id}
               mode={room.mode}
-              disabled={!self?.isHost}
+              disabled={!controls}
               onChange={(mode) => setRoomMode(currentRoom.code, mode).catch(() => {})}
             />
           </div>
@@ -216,7 +223,7 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
           </button>
         )}
 
-        {self?.isHost && (
+        {controls && (
           <button
             onClick={startGame}
             disabled={!allReady}

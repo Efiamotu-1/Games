@@ -1,5 +1,6 @@
 import { ROOM_GAMES, type GameDefinition } from '../games/registry'
 import { isTouchOnly } from '../shared/touch'
+import { useTruthOrDareEnabled } from '../shared/featureFlags'
 
 /** In the lobby: the host picks the next game, everyone else sees what was picked. */
 export default function GamePicker({
@@ -13,6 +14,9 @@ export default function GamePicker({
   isHost: boolean
   onPick: (game: GameDefinition) => void
 }) {
+  useTruthOrDareEnabled() // re-render if the switch is flipped in another tab
+  const games = ROOM_GAMES.filter((game) => !game.hidden || game.id === current.id)
+
   return (
     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-5 space-y-3">
       <p className="text-sm font-medium text-neutral-300">
@@ -21,7 +25,7 @@ export default function GamePicker({
 
       {isHost && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {ROOM_GAMES.map((game) => {
+          {games.map((game) => {
             const tooMany = playerCount > game.maxPlayers
             const noKeyboard = !!game.desktopOnly && isTouchOnly()
             const selected = game.id === current.id

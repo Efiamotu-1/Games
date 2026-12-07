@@ -20,6 +20,7 @@ import { useCategoriesSubmissions } from './useCategoriesSubmissions'
 import { getRandomPrompt, hintFor, isValidAnswer, wordsFor, type CategoryPrompt } from './wordBank'
 import { ROUND_SECONDS, toCategoriesMode } from './types'
 import { recordGameResult } from '../../shared/ranking'
+import { hasHostControls } from '../../shared/hosting'
 
 /** The hint opens with one letter, then fills in until only the last letter is missing. */
 const HINT_START_SECONDS = 8
@@ -28,6 +29,8 @@ const HINT_FULL_SECONDS = 26
 const RESULTS_SECONDS = 7
 /** The host's device moves the game on; everyone else steps in this much later if it hasn't. */
 const FALLBACK_SECONDS = 3
+/** How long past the end of a round to wait for a player whose device has gone quiet (locked, or lost signal). */
+const SILENT_PLAYER_SECONDS = 6
 
 interface MultiplayerCategoriesProps {
   room: Room
@@ -82,6 +85,7 @@ function RoundScreen({
   const [startedAt] = useState(() => room.startedAt ?? serverNow())
   const [remaining, setRemaining] = useState(ROUND_SECONDS)
   const [answer, setAnswer] = useState('')
+  const [gaveUp, setGaveUp] = useState(false)
   const answerRef = useRef('')
   const hintWord = hintFor(prompt)
   const elapsed = ROUND_SECONDS - remaining
@@ -92,7 +96,9 @@ function RoundScreen({
 
   const roundSubmissions = submissions.filter((s) => s.roundNumber === roundNumber)
   const allSubmitted = room.players.length > 0 && room.players.every((p) => roundSubmissions.find((s) => s.playerId === p.id)?.submitted)
-  const roundScored = allSubmitted && room.players.every((p) => roundSubmissions.find((s) => s.playerId === p.id)?.scored)
+  // Everyone has answered, or whoever hasn't is not going to.
+  const closed = allSubmitted || gaveUp
+  const roundScored = closed && roundSubmissions.every((s) => !s.submitted || s.scored)
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -105,11 +111,12 @@ function RoundScreen({
   }, [])
 
   useEffect(() => {
-    if (submitted.current || room.status === 'finished') return
+    if (room.status === 'finished') return
     const interval = setInterval(() => {
       const left = ROUND_SECONDS - (serverNow() - startedAt) / 1000
       setRemaining(Math.max(0, left))
       if (left <= 0) submit()
+      if (left <= -SILENT_PLAYER_SECONDS) setGaveUp(true)
     }, 100)
     return () => clearInterval(interval)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,22 +141,22 @@ function RoundScreen({
 
   // Once everyone has submitted, any client can trigger scoring (idempotent: recomputes deterministically).
   useEffect(() => {
-    if (!allSubmitted || scoringStarted.current) return
+    if (!closed || scoringStarted.current) return
     scoringStarted.current = true
-    scoreCategoriesRound(roundNumber, roundSubmissions).catch(() => {
+    scoreCategoriesRound(roundNumber, roundSubmissions.filter((s) => s.submitted)).catch(() => {
       scoringStarted.current = false
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allSubmitted])
+  }, [closed])
 
   // A finished game stays on the results, even while a rematch is clearing the old answers.
-  if (room.status === 'finished' || (allSubmitted && roundScored)) {
+  if (room.status === 'finished' || (closed && roundScored)) {
     return (
       <RoundResults room={room} prompt={prompt} roundSubmissions={roundSubmissions} allSubmissions={submissions} selfId={selfId} onExit={onExit} />
     )
   }
 
-  if (allSubmitted) {
+  if (closed) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
         <p className="text-neutral-400 animate-pulse">Scoring round…</p>
@@ -287,6 +294,7 @@ function RoundResults({
   const isLastRound = room.roundNumber >= mode.totalRounds
   const self = room.players.find((p) => p.id === selfId)
   const isHost = self?.isHost ?? false
+  const controls = hasHostControls(self)
   const [advancing, setAdvancing] = useState(false)
   const [nextIn, setNextIn] = useState(RESULTS_SECONDS)
 
@@ -395,7 +403,7 @@ function RoundResults({
           <RoomLeaderboard roomCode={room.code} />
 
           <div className="flex flex-col sm:flex-row gap-3">
-            {isHost && (
+            {controls && (
               <button
                 onClick={rematch}
                 disabled={advancing}

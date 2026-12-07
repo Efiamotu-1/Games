@@ -4,6 +4,7 @@ import type { Player, RaceResult, Room } from './types'
 import { colorForIndex, makeRoomCode } from './room'
 import { deviceId } from './identity'
 import { emailKey, rememberEmail } from './email'
+import { withCoHost } from './hosting'
 
 /** Seconds between "start" being triggered and the race actually beginning, so every player sees a synced countdown. */
 export const START_COUNTDOWN_SECONDS = 3
@@ -78,7 +79,7 @@ async function fetchRoom(code: string): Promise<Room | null> {
     mode: room.mode ?? {},
     roundNumber: room.round_number ?? 1,
     eliminatedIds: room.eliminated_ids ?? [],
-    players: ((playerRows ?? []) as PlayerRow[]).map(playerFromRow),
+    players: withCoHost(((playerRows ?? []) as PlayerRow[]).map(playerFromRow)),
   }
 }
 

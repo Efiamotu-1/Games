@@ -33,6 +33,7 @@ import { startRedLight } from './red-light-bodycam/redLightApi'
 import { newRedLightPayload, type RedLightPayload } from './red-light-bodycam/rules'
 import { startPhantom } from './phantom-witness/phantomApi'
 import { newPhantomPayload, type PhantomPayload } from './phantom-witness/incident'
+import { isTruthOrDareEnabled } from '../shared/featureFlags'
 import type { Room } from '../shared/types'
 
 // Loaded on demand so the 3D libraries stay out of the initial bundle.
@@ -198,6 +199,11 @@ export const GAMES: GameDefinition[] = [
     minPlayers: 2,
     maxPlayers: 12,
     available: true,
+    // Switched from the toggle on the home screen. While off it isn't offered: not on the home screen, nor in the
+    // host's list of games. Someone with it off can still play it in a room whose host has picked it.
+    get hidden() {
+      return !isTruthOrDareEnabled()
+    },
     supportsSolo: false,
     soloComponent: null,
     multiplayerComponent: MultiplayerTruthOrDare,
@@ -328,5 +334,5 @@ export const GAMES: GameDefinition[] = [
   },
 ]
 
-/** The games a room can play together. */
-export const ROOM_GAMES = GAMES.filter((g) => g.available && !g.hidden && g.multiplayerComponent)
+/** The games a room can play together. Whether one is hidden can change, so check that when listing them. */
+export const ROOM_GAMES = GAMES.filter((g) => g.available && g.multiplayerComponent)

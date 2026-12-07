@@ -16,6 +16,7 @@ import { UNIQUE_BONUS, findAll, rackFor } from './rules'
 import { computeStandings, freezeRound, type Standing } from './standings'
 import { isBlitzPayload, toBlitzMode, type BlitzPayload } from './types'
 import { recordGameResult } from '../../shared/ranking'
+import { hasHostControls } from '../../shared/hosting'
 
 /** How long a round's results stay up before the game moves on by itself. */
 const RESULTS_SECONDS = 10
@@ -218,6 +219,7 @@ function Results({
   const isLastRound = room.roundNumber >= mode.totalRounds
   const finished = room.status === 'finished'
   const isHost = room.players.find((p) => p.id === selfId)?.isHost ?? false
+  const controls = hasHostControls(room.players.find((p) => p.id === selfId))
   const [nextIn, setNextIn] = useState(RESULTS_SECONDS)
   const [busy, setBusy] = useState(false)
   const ranked = useMemo(() => [...standings].sort((a, b) => b.total - a.total || b.roundScore - a.roundScore), [standings])
@@ -323,7 +325,7 @@ function Results({
           </div>
           <RoomLeaderboard roomCode={room.code} />
           <div className="flex flex-col sm:flex-row gap-3">
-            {isHost && (
+            {controls && (
               <button
                 onClick={rematch}
                 disabled={busy}

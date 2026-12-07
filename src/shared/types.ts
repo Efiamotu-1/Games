@@ -3,6 +3,8 @@ export interface Player {
   nickname: string
   color: string
   isHost: boolean
+  /** Has the host's controls too, so the room isn't stuck when the host is away. */
+  isCoHost?: boolean
   ready: boolean
   /** Joined after the game started and is not taking part yet. */
   waiting?: boolean

@@ -32,6 +32,7 @@ import {
 } from './incident'
 import { fetchOwnRecords, fetchScores, finishPhantom, saveProgress, startPhantom } from './phantomApi'
 import { recordGameResult } from '../../shared/ranking'
+import { hasHostControls } from '../../shared/hosting'
 
 interface Props {
   room: Room
@@ -378,7 +379,7 @@ function FinalResults({
   selfId: string
   onExit: () => void
 }) {
-  const isHost = room.players.find((p) => p.id === selfId)?.isHost ?? false
+  const isHost = hasHostControls(room.players.find((p) => p.id === selfId))
   const [rematching, setRematching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const ranked = rank(room.players, totals)

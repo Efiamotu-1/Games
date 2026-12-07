@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { MultiplayerGameProps } from '../registry'
-import type { Player } from '../../shared/types'
+import type { Player, Room } from '../../shared/types'
+import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import { leaveRoom } from '../../shared/roomApi'
 import { pickPenalty, pickPrompt, promptsLeft, type PromptKind } from './prompts'
 import { endTruthOrDareGame, endTurn, rematchTruthOrDare, updateTurn } from './todApi'
@@ -13,12 +14,13 @@ import {
   type PlayerStats,
   type TodPayload,
 } from './types'
+import { hasHostControls } from '../../shared/hosting'
 
 export default function MultiplayerTruthOrDare({ room, selfId, onExit }: MultiplayerGameProps) {
   const mode = toTodMode(room.mode)
   const payload: TodPayload = isTodPayload(room.roundPayload) ? room.roundPayload : newTodPayload()
   const self = room.players.find((p) => p.id === selfId)
-  const isHost = self?.isHost ?? false
+  const isHost = hasHostControls(self)
 
   if (room.status === 'finished') {
     return <FinalResults room={room} payload={payload} selfId={selfId} isHost={isHost} onExit={onExit} />
@@ -294,7 +296,7 @@ function FinalResults({
   isHost,
   onExit,
 }: {
-  room: { code: string; players: Player[] }
+  room: Room
   payload: TodPayload
   selfId: string
   isHost: boolean
@@ -348,6 +350,7 @@ function FinalResults({
               {busy ? 'Starting…' : 'Play again'}
             </button>
           )}
+          <BackToLobbyButton room={room} selfId={selfId} />
           <button
             onClick={() => {
               leaveRoom(selfId).catch(() => {})

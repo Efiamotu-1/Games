@@ -25,6 +25,7 @@ import EliminationTournament from './EliminationTournament'
 import PeekablePassage from './PeekablePassage'
 import RaceCountdown, { isCountingDown } from './RaceCountdown'
 import ModeBadge from './ModeBadge'
+import { hasHostControls } from '../../shared/hosting'
 
 interface MultiplayerRaceProps {
   room: Room
@@ -331,7 +332,7 @@ function RaceResults({
   onExit: () => void
 }) {
   const self = room.players.find((p) => p.id === selfId)
-  const isHost = self?.isHost ?? false
+  const isHost = hasHostControls(self)
   const [copied, setCopied] = useState(false)
   const [rematching, setRematching] = useState(false)
 

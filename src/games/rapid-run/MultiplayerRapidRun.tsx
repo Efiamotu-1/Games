@@ -3,6 +3,7 @@ import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import type { Room } from '../../shared/types'
 import { finishTournament, initRaceProgress, leaveRoom } from '../../shared/roomApi'
 import { saveTournamentLeaderboardEntry } from '../../shared/roomLeaderboard'
+import { serverNow } from '../../shared/serverTime'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { ShowChat } from '../../arcade/chatSlot'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
@@ -22,6 +23,7 @@ import {
 } from './types'
 import { compareProgress, useRapidProgress, type RapidProgress } from './useRapidProgress'
 import { inOrder, recordGameResult } from '../../shared/ranking'
+import { hasHostControls } from '../../shared/hosting'
 
 interface MultiplayerRapidRunProps {
   room: Room
@@ -37,6 +39,9 @@ const LIVE_THROTTLE_MS = 350
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
+
+/** How long past the end of a round to wait for a player whose device has gone quiet (locked, or lost signal). */
+const SILENT_PLAYER_SECONDS = 6
 
 export default function MultiplayerRapidRun({ room, selfId, onExit }: MultiplayerRapidRunProps) {
   const mode = toRapidMode(room.mode)
@@ -238,11 +243,19 @@ function RoundScreen({
   )
 
   const allSubmitted = survivors.every((p) => progress.find((x) => x.playerId === p.id)?.finished)
+  const [gaveUp, setGaveUp] = useState(false)
+  useEffect(() => {
+    const deadline = startedAt + (mode.roundSeconds + SILENT_PLAYER_SECONDS) * 1000
+    const timer = window.setTimeout(() => setGaveUp(true), Math.max(0, deadline - serverNow()))
+    return () => window.clearTimeout(timer)
+  }, [startedAt, mode.roundSeconds])
+  // Everyone has handed in their run, or whoever hasn't is not going to.
+  const closed = allSubmitted || gaveUp
 
   // Any client may close out the round once everyone has submitted. The round-number guards in rapidApi mean
   // only the first write applies, and only that client goes on to save the final results.
   useEffect(() => {
-    if (!ended || !allSubmitted || advancing.current) return
+    if (!ended || !closed || advancing.current) return
     advancing.current = true
 
     const ranked = rankPlayers(survivors, progress, carry)
@@ -290,7 +303,7 @@ function RoundScreen({
     })()
   // The room details used here don't change during a game.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ended, allSubmitted, survivors, progress, carry, isElimination, isLastRound, payload.seed, payload.game, payload.batch, payload.bank, room.code, room.eliminatedIds, room.players, room.roundNumber, room.gameId, room.mode])
+  }, [ended, closed, survivors, progress, carry, isElimination, isLastRound, payload.seed, payload.game, payload.batch, payload.bank, room.code, room.eliminatedIds, room.players, room.roundNumber, room.gameId, room.mode])
 
   const header = (
     <header className="w-full max-w-2xl flex items-center justify-between gap-3 mb-5 sm:mb-8 flex-wrap">
@@ -318,7 +331,7 @@ function RoundScreen({
   )
 
   if (ended) {
-    const status = !allSubmitted
+    const status = !closed
       ? 'Waiting for everyone to finish…'
       : isElimination
         ? 'Starting next round…'
@@ -340,7 +353,7 @@ function RoundScreen({
             carry={carry}
             selfId={selfId}
             showRoundTotals={!isElimination && mode.rounds > 1}
-            revealElimination={isElimination && allSubmitted}
+            revealElimination={isElimination && closed}
           />
           <p className="text-center text-xs text-neutral-500 animate-pulse">{status}</p>
         </main>
@@ -528,7 +541,7 @@ function FinalResults({
   selfId: string
   onExit: () => void
 }) {
-  const isHost = room.players.find((p) => p.id === selfId)?.isHost ?? false
+  const isHost = hasHostControls(room.players.find((p) => p.id === selfId))
   const [rematching, setRematching] = useState(false)
   const isElimination = mode.format === 'elimination'
 

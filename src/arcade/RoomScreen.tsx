@@ -13,6 +13,7 @@ import { claimHost, returnRoomToLobby, sitOut } from '../shared/roomApi'
 import { leaveVoice } from '../shared/voice'
 import { isTouchOnly } from '../shared/touch'
 import type { Room } from '../shared/types'
+import { hasHostControls } from '../shared/hosting'
 
 /**
  * One room, many games. The address never changes: whether this shows the lobby or a game, and which game, follows
@@ -39,8 +40,10 @@ export default function RoomScreen({
     void syncServerTime()
   }, [room?.status])
 
+  // Whatever the room is playing is shown, hidden or not. Only a link asking to start a hidden game is ignored.
   const game =
-    GAMES.find((g) => g.id === (room?.gameId ?? startGameId) && !g.hidden && g.multiplayerComponent) ?? ROOM_GAMES[0]
+    GAMES.find((g) => g.multiplayerComponent && (room ? g.id === room.gameId : g.id === startGameId && !g.hidden)) ??
+    ROOM_GAMES[0]
 
   // Having been in the room and no longer being in it means the host removed this player.
   const wasJoined = useRef(false)
@@ -73,7 +76,7 @@ export default function RoomScreen({
         game={game}
         room={room}
         roomCode={roomCode}
-        notice={removed ? 'The host removed you from this room.' : null}
+        notice={removed ? 'You were removed from this room.' : null}
         onRoomReady={onRoomReady}
         onExit={onExit}
       />
@@ -121,7 +124,7 @@ function PlayScreen({ room, game, selfId, onExit }: { room: Room; game: GameDefi
       <Suspense fallback={<LoadingScreen />}>
         <MultiplayerComponent room={playing} selfId={selfId} onExit={onExit} />
       </Suspense>
-      {room.status === 'in-game' && room.players.find((p) => p.id === selfId)?.isHost && <EndGameButton roomCode={room.code} />}
+      {room.status === 'in-game' && hasHostControls(room.players.find((p) => p.id === selfId)) && <EndGameButton roomCode={room.code} />}
       {room.status === 'finished' || chatRequests > 0 ? (
         <>
           <RoomChat room={room} selfId={selfId} />
@@ -134,7 +137,7 @@ function PlayScreen({ room, game, selfId, onExit }: { room: Room; game: GameDefi
   )
 }
 
-/** Lets the host call off a game that is under way, so the room can move on to another. */
+/** Lets the host or co-host call off a game that is under way, so the room can move on to another. */
 function EndGameButton({ roomCode }: { roomCode: string }) {
   const [busy, setBusy] = useState(false)
   return (
