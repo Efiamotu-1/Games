@@ -8,6 +8,8 @@ export interface Player {
   waiting?: boolean
   /** Stays with the player's browser across rooms and rejoins, for the ranking. */
   deviceId?: string
+  /** The scrambled code of their optional email. Takes priority over the browser in the ranking. */
+  emailKey?: string
 }
 
 export interface Room {

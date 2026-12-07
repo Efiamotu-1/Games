@@ -1,11 +1,13 @@
+import { serverNow, syncServerTime } from '../../shared/serverTime'
 import { supabase } from '../../shared/supabase'
 import { START_COUNTDOWN_SECONDS } from '../../shared/roomApi'
 import { fetchLatestBatch } from './generatedApi'
 import { pickRoomQuestionIds } from './roomQuestionsApi'
 import type { RapidPayload, RunSummary } from './types'
 
-function futureStartTime(): string {
-  return new Date(Date.now() + START_COUNTDOWN_SECONDS * 1000).toISOString()
+async function futureStartTime(): Promise<string> {
+  await syncServerTime()
+  return new Date(serverNow() + START_COUNTDOWN_SECONDS * 1000).toISOString()
 }
 
 export async function startRapidRun(code: string, payload: RapidPayload): Promise<void> {
@@ -25,7 +27,7 @@ export async function startRapidRun(code: string, payload: RapidPayload): Promis
     .update({
       status: 'in-game',
       round_payload: payload,
-      started_at: futureStartTime(),
+      started_at: await futureStartTime(),
       round_number: 1,
       eliminated_ids: [],
     })
@@ -56,7 +58,7 @@ export async function advanceRapidRound(
     .update({
       eliminated_ids: eliminatedIds,
       round_payload: nextPayload,
-      started_at: futureStartTime(),
+      started_at: await futureStartTime(),
       round_number: expectedRound + 1,
     })
     .eq('code', code)

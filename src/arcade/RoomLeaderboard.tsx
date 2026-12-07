@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { GAMES } from '../games/registry'
-import { rankDay, useRoomResults, type ResultRow } from '../shared/ranking'
+import { followEmails, rankDay, useRoomResults, type ResultRow } from '../shared/ranking'
 import { serverNow } from '../shared/serverTime'
 
 const MEDALS = ['🥇', '🥈', '🥉']
@@ -29,7 +29,7 @@ function gamesPlayed(rows: ResultRow[]) {
 
 /** The room's ranking across every game played on a day. */
 export default function RoomLeaderboard({ roomCode }: { roomCode: string }) {
-  const rows = useRoomResults(roomCode)
+  const rows = followEmails(useRoomResults(roomCode))
   const [picked, setPicked] = useState<string | null>(null)
 
   const now = today()
@@ -41,23 +41,29 @@ export default function RoomLeaderboard({ roomCode }: { roomCode: string }) {
 
   return (
     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-5 space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-neutral-300">{dayLabel(day) === 'Today' ? "Today's ranking" : `Ranking for ${dayLabel(day)}`}</p>
-        {days.length > 1 && (
-          <select
-            value={day}
-            onChange={(e) => setPicked(e.target.value)}
-            aria-label="Day"
-            className="rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs text-neutral-300"
-          >
-            {days.map((d) => (
-              <option key={d} value={d}>
-                {dayLabel(d)}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
+      <p className="text-sm font-medium text-neutral-300">{day === now ? "Today's ranking" : `Ranking for ${dayLabel(day)}`}</p>
+
+      {/* One tab per day the room played, newest first; swipe sideways for older days */}
+      {days.length > 1 && (
+        <div role="tablist" aria-label="Day" className="flex gap-2 overflow-x-auto pb-2">
+          {days.map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="tab"
+              aria-selected={d === day}
+              onClick={() => setPicked(d)}
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                d === day
+                  ? 'border-violet-400 bg-violet-500/15 text-violet-200'
+                  : 'border-neutral-800 text-neutral-400 hover:border-neutral-600'
+              }`}
+            >
+              {dayLabel(d)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {ranked.length === 0 ? (
         <p className="text-center text-sm text-neutral-500 py-3">No games finished yet. Every game you play here counts.</p>

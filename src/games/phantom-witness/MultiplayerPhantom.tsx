@@ -1,3 +1,4 @@
+import { serverNow } from '../../shared/serverTime'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
@@ -151,7 +152,7 @@ function whereIs(elapsed: number): { round: number; phase: Phase | 'waiting'; le
  */
 function Match({ room, payload, startedAt, selfId, onExit, saved, pool }: MatchProps & { saved: Records; pool: SceneSpec[] }) {
   const { seed } = payload
-  const now = useNow(100)
+  const now = useNow(100, serverNow)
   const elapsed = (now - startedAt) / 1000
   const over = elapsed >= ROUNDS * ROUND_SECONDS
   const place = whereIs(elapsed)
@@ -159,7 +160,7 @@ function Match({ room, payload, startedAt, selfId, onExit, saved, pool }: MatchP
 
   // The scene clock follows the shared timeline: live while recording, held still while interrogated, replayed after.
   const getT = useCallback(() => {
-    const e = (Date.now() - startedAt) / 1000
+    const e = (serverNow() - startedAt) / 1000
     if (e < 0 || e >= ROUNDS * ROUND_SECONDS) return 0
     const within = e % ROUND_SECONDS
     if (within < INCIDENT_SECONDS) return within

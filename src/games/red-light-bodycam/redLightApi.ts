@@ -1,3 +1,4 @@
+import { serverNow, syncServerTime } from '../../shared/serverTime'
 import { supabase } from '../../shared/supabase'
 import { BRIEFING_SECONDS, isRunFor, type RedLightPayload, type RunResult } from './rules'
 
@@ -7,13 +8,14 @@ import { BRIEFING_SECONDS, isRunFor, type RedLightPayload, type RunResult } from
  * times caught, result = the RunResult).
  */
 export async function startRedLight(code: string, payload: RedLightPayload): Promise<void> {
+  await syncServerTime()
   const { error } = await supabase
     .from('rooms')
     .update({
       status: 'in-game',
       round_payload: payload,
       // The round starts after a briefing, long enough to read the rules.
-      started_at: new Date(Date.now() + BRIEFING_SECONDS * 1000).toISOString(),
+      started_at: new Date(serverNow() + BRIEFING_SECONDS * 1000).toISOString(),
       round_number: 1,
       eliminated_ids: [],
     })

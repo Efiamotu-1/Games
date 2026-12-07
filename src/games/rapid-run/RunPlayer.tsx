@@ -1,3 +1,4 @@
+import { serverNow } from '../../shared/serverTime'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Question } from './questions'
 
@@ -58,7 +59,7 @@ export default function RunPlayer({
   const [gain, setGain] = useState<{ id: number; amount: number } | null>(null)
 
   const stats = useRef({ score: 0, streak: 0, best: 0, correct: 0, wrong: 0, total: 0, stamps: [] as number[], picks: [] as number[] })
-  const startedAt = useRef(startedAtProp ?? Date.now())
+  const startedAt = useRef(startedAtProp ?? serverNow())
   const advanceTimer = useRef<number | undefined>(undefined)
   const finished = useRef(false)
   const onFinishRef = useRef(onFinish)
@@ -71,7 +72,7 @@ export default function RunPlayer({
     finished.current = true
     window.clearTimeout(advanceTimer.current)
     const s = stats.current
-    const seconds = Math.min(durationMs, Date.now() - startedAt.current) / 1000
+    const seconds = Math.min(durationMs, serverNow() - startedAt.current) / 1000
     onFinishRef.current({
       score: s.score,
       correct: s.correct,
@@ -91,7 +92,7 @@ export default function RunPlayer({
       const right = index === question.correct
       s.total += 1
       s.picks.push(index)
-      s.stamps.push(Date.now())
+      s.stamps.push(serverNow())
       if (right) {
         s.correct += 1
         s.streak += 1
@@ -131,7 +132,7 @@ export default function RunPlayer({
   // Countdown + velocity, driven by wall-clock time so tab throttling can't stretch the round.
   useEffect(() => {
     const id = window.setInterval(() => {
-      const now = Date.now()
+      const now = serverNow()
       const elapsed = now - startedAt.current
       setMsLeft(Math.max(0, durationMs - elapsed))
 

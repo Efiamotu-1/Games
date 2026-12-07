@@ -1,3 +1,4 @@
+import { serverNow } from '../../shared/serverTime'
 import { useRef, useState, useEffect } from 'react'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import { raceScore, scoreAttempt } from './scoring'
@@ -62,7 +63,7 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
   const mode: RaceMode = toRaceMode(room.mode)
   const target = room.passage ?? ''
   const [typed, setTyped] = useState('')
-  const [startedAt] = useState(() => room.startedAt ?? Date.now())
+  const [startedAt] = useState(() => room.startedAt ?? serverNow())
   const [elapsed, setElapsed] = useState(0)
   const [eliminated, setEliminated] = useState(false)
   const backspaces = useRef(0)
@@ -87,7 +88,7 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
   useEffect(() => {
     if (finished.current) return
     const interval = setInterval(() => {
-      setElapsed((Date.now() - startedAt) / 1000)
+      setElapsed((serverNow() - startedAt) / 1000)
     }, 100)
     return () => clearInterval(interval)
   }, [startedAt])
@@ -175,7 +176,7 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     if (finished.current) return
     const value = e.target.value
-    const elapsedNow = (Date.now() - startedAt) / 1000
+    const elapsedNow = (serverNow() - startedAt) / 1000
 
     if (mode.suddenDeath) {
       const lastIndex = value.length - 1

@@ -14,6 +14,8 @@ export interface ResultRow {
   day: string
   player_id: string
   player_key: string
+  /** The browser it came from. Missing on results recorded before emails. */
+  device_key?: string | null
   nickname: string
   placement: number
   players: number
@@ -41,18 +43,28 @@ export function inOrder(players: Player[]): Standing[] {
  */
 export async function recordGameResult(room: Room, standings: Standing[]): Promise<void> {
   if (standings.length < 2 || !room.startedAt) return
-  const rows = placings(standings).map(({ player, placement, points }) => ({
+  const all = placings(standings).map(({ player, placement, points }) => ({
     room_code: room.code,
     session: `${room.gameId}:${room.startedAt}`,
     game_id: room.gameId,
     player_id: player.id,
-    player_key: player.deviceId ?? player.id,
+    player_key: player.emailKey ?? player.deviceId ?? player.id,
+    device_key: player.deviceId ?? player.id,
     nickname: player.nickname,
     placement,
     players: standings.length,
     points,
   }))
-  const { error } = await supabase.from('game_results').upsert(rows, { onConflict: 'room_code,session,player_id', ignoreDuplicates: true })
+  // The same email playing twice in one game (two devices at once) only scores once, with its best finish.
+  const rows = all.filter(
+    (row) => !row.player_key.startsWith('e:') || row === all.filter((o) => o.player_key === row.player_key).sort((a, b) => b.points - a.points)[0],
+  )
+  const options = { onConflict: 'room_code,session,player_id', ignoreDuplicates: true }
+  let { error } = await supabase.from('game_results').upsert(rows, options)
+  // The device_key column is missing until schema_player_email.sql has been run.
+  if (error?.message.includes('device_key')) {
+    ;({ error } = await supabase.from('game_results').upsert(rows.map(({ device_key: _, ...row }) => row), options))
+  }
   if (error) console.warn('Could not record the result for the ranking:', error.message)
 }
 
@@ -64,10 +76,34 @@ export interface RankedPlayer {
   wins: number
 }
 
+/**
+ * Moves points earned in a browser before its player added an email over to that email. If more than one email has
+ * been used in the browser (a shared computer), there is no telling whose they were, so they stay where they are.
+ * Pass every result of the room, so earlier days are moved too.
+ */
+export function followEmails(rows: ResultRow[]): ResultRow[] {
+  const emails = new Map<string, Set<string>>()
+  for (const row of rows) {
+    if (!row.player_key.startsWith('e:') || !row.device_key) continue
+    emails.set(row.device_key, (emails.get(row.device_key) ?? new Set()).add(row.player_key))
+  }
+  return rows.map((row) => {
+    const used = emails.get(row.player_key)
+    return used?.size === 1 ? { ...row, player_key: [...used][0] } : row
+  })
+}
+
 /** Totals one day's results. Most points first; wins break a tie. */
 export function rankDay(rows: ResultRow[]): RankedPlayer[] {
+  // One result per person per game: if two of theirs ended up in the same game, the better one counts.
+  const best = new Map<string, ResultRow>()
+  for (const row of rows) {
+    const id = `${row.session}|${row.player_key}`
+    const other = best.get(id)
+    if (!other || row.points > other.points) best.set(id, row)
+  }
   const byPlayer = new Map<string, RankedPlayer>()
-  for (const row of [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+  for (const row of [...best.values()].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const entry = byPlayer.get(row.player_key) ?? { key: row.player_key, nickname: row.nickname, points: 0, games: 0, wins: 0 }
     entry.nickname = row.nickname
     entry.points += row.points
@@ -78,6 +114,26 @@ export function rankDay(rows: ResultRow[]): RankedPlayer[] {
   return [...byPlayer.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.nickname.localeCompare(b.nickname))
 }
 
+/** The server hands out at most this many rows at a time. */
+const PAGE = 1000
+
+/** All of a room's results, however many, so no earlier day ever drops off. */
+async function fetchAllResults(roomCode: string): Promise<ResultRow[] | null> {
+  const all: ResultRow[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('game_results')
+      .select('*')
+      .eq('room_code', roomCode)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1)
+    if (error || !data) return null
+    all.push(...(data as ResultRow[]))
+    if (data.length < PAGE) return all
+  }
+}
+
 /** Every result this room has recorded, kept up to date. */
 export function useRoomResults(roomCode: string): ResultRow[] {
   const [rows, setRows] = useState<ResultRow[]>([])
@@ -85,15 +141,9 @@ export function useRoomResults(roomCode: string): ResultRow[] {
   useEffect(() => {
     let cancelled = false
     function refresh() {
-      supabase
-        .from('game_results')
-        .select('*')
-        .eq('room_code', roomCode)
-        .order('created_at', { ascending: false })
-        .limit(1000)
-        .then(({ data }) => {
-          if (!cancelled && data) setRows(data as ResultRow[])
-        })
+      fetchAllResults(roomCode).then((data) => {
+        if (!cancelled && data) setRows(data)
+      })
     }
     refresh()
     const channel = supabase

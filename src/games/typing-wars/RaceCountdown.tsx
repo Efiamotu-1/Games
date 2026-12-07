@@ -1,3 +1,4 @@
+import { serverNow } from '../../shared/serverTime'
 import { useEffect, useState } from 'react'
 
 interface RaceCountdownProps {
@@ -5,7 +6,7 @@ interface RaceCountdownProps {
   label?: string
   hint?: string
   onDone?: () => void
-  /** The clock `startedAt` is measured on. Defaults to this device's clock. */
+  /** The clock `startedAt` is measured on. Defaults to the server's clock. */
   now?: () => number
 }
 
@@ -13,7 +14,7 @@ interface RaceCountdownProps {
  * Shows a synced countdown to `startedAt` (a shared server timestamp, so
  * every player sees the same number regardless of their own clock drift).
  */
-export default function RaceCountdown({ startedAt, label, hint = 'Get ready to type…', onDone, now = Date.now }: RaceCountdownProps) {
+export default function RaceCountdown({ startedAt, label, hint = 'Get ready to type…', onDone, now = serverNow }: RaceCountdownProps) {
   const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.ceil((startedAt - now()) / 1000)))
 
   useEffect(() => {
@@ -40,6 +41,6 @@ export default function RaceCountdown({ startedAt, label, hint = 'Get ready to t
   )
 }
 
-export function isCountingDown(startedAt: number | null, now: () => number = Date.now): boolean {
+export function isCountingDown(startedAt: number | null, now: () => number = serverNow): boolean {
   return startedAt !== null && now() < startedAt
 }

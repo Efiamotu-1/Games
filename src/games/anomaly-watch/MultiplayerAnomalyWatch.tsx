@@ -1,3 +1,4 @@
+import { serverNow } from '../../shared/serverTime'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
@@ -120,7 +121,7 @@ function ResumeGate(props: MatchProps) {
  */
 function Match({ room, payload, startedAt, selfId, onExit, saved }: MatchProps & { saved: Records }) {
   const { seed } = payload
-  const now = useNow()
+  const now = useNow(100, serverNow)
   const elapsed = (now - startedAt) / 1000
   const over = elapsed >= SHIFTS * SHIFT_SECONDS
 

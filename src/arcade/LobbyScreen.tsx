@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../games/registry'
 import { getOrCreatePlayerId, savePlayerId, clearPlayerId, newPlayerId } from '../shared/identity'
-import { changeRoomGame, createRoomOnServer, joinRoomOnServer, leaveRoom, removePlayer, setPlayerReady, setRoomMode } from '../shared/roomApi'
+import { changeRoomGame, createRoomOnServer, joinRoomOnServer, leaveRoom, removePlayer, saveEmail, setPlayerReady, setRoomMode } from '../shared/roomApi'
+import { looksLikeEmail, rememberedEmail } from '../shared/email'
+import PlayerEmail from './PlayerEmail'
 import type { Room } from '../shared/types'
 import GamePicker from './GamePicker'
 import RoomLeaderboard from './RoomLeaderboard'
@@ -52,18 +54,21 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
         prefillRoomCode={roomCode}
         notice={notice}
         onExit={onExit}
-        onCreateRoom={async (nickname) => {
+        onCreateRoom={async (nickname, email) => {
           const id = newPlayerId()
           const created = await createRoomOnServer(game.id, id, nickname || 'Host')
           // A new room starts with the picked game's usual settings.
           await setRoomMode(created.code, game.defaultMode).catch(() => {})
+          // Never let the optional email stop someone getting into the room.
+          await saveEmail(created.code, id, email).catch(() => {})
           savePlayerId(created.code, id)
           onRoomReady(created.code)
         }}
-        onJoinRoom={async (code, nickname) => {
+        onJoinRoom={async (code, nickname, email) => {
           const upperCode = code.toUpperCase()
           const id = getOrCreatePlayerId(upperCode)
           await joinRoomOnServer(upperCode, id, nickname || 'Player')
+          await saveEmail(upperCode, id, email).catch(() => {})
           onRoomReady(upperCode)
         }}
       />
@@ -230,6 +235,8 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
         )}
         {startError && <p className="text-center text-sm text-rose-300">{startError}</p>}
 
+        {self && <PlayerEmail roomCode={room.code} playerId={self.id} saved={!!self.emailKey} />}
+
         <RoomLeaderboard roomCode={room.code} />
       </main>
       <RoomChat room={room} selfId={selfId} />
@@ -269,11 +276,12 @@ function JoinScreen({
   game: GameDefinition
   prefillRoomCode: string | null
   notice: string | null
-  onCreateRoom: (nickname: string) => Promise<void>
-  onJoinRoom: (code: string, nickname: string) => Promise<void>
+  onCreateRoom: (nickname: string, email: string) => Promise<void>
+  onJoinRoom: (code: string, nickname: string, email: string) => Promise<void>
   onExit: () => void
 }) {
   const [nickname, setNickname] = useState('')
+  const [email, setEmail] = useState(rememberedEmail)
   const [joinCode, setJoinCode] = useState(prefillRoomCode ?? '')
   const [joinMode, setJoinMode] = useState<'create' | 'join'>(prefillRoomCode ? 'join' : 'create')
   const [busy, setBusy] = useState(false)
@@ -281,16 +289,20 @@ function JoinScreen({
 
   async function handleSubmit() {
     setError(null)
+    if (email.trim() && !looksLikeEmail(email)) {
+      setError("That email doesn't look right. Fix it, or leave it empty.")
+      return
+    }
     setBusy(true)
     try {
       if (joinMode === 'create') {
-        await onCreateRoom(nickname.trim())
+        await onCreateRoom(nickname.trim(), email.trim())
       } else {
         if (joinCode.trim().length !== 4) {
           setError('Enter the 4-character room code.')
           return
         }
-        await onJoinRoom(joinCode.trim(), nickname.trim())
+        await onJoinRoom(joinCode.trim(), nickname.trim(), email.trim())
       }
     } catch (e) {
       // Supabase errors are plain objects with a message, not Error instances.
@@ -357,6 +369,24 @@ function JoinScreen({
               maxLength={20}
               className="w-full rounded-xl border border-neutral-700 bg-neutral-950 px-4 py-3 text-sm outline-none focus:border-violet-400 transition-colors"
             />
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-neutral-300 mb-2 block">
+              Email <span className="font-normal text-neutral-500">(optional)</span>
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoCapitalize="off"
+              autoCorrect="off"
+              className="w-full rounded-xl border border-neutral-700 bg-neutral-950 px-4 py-3 text-sm outline-none focus:border-violet-400 transition-colors"
+            />
+            <p className="mt-1.5 text-xs text-neutral-500">
+              Keeps your ranking points if you switch phone or browser. Only a scrambled code is saved, never the address.
+            </p>
           </div>
 
           {joinMode === 'join' && (

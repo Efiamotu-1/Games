@@ -1,3 +1,4 @@
+import { serverNow } from '../../shared/serverTime'
 import { useEffect, useRef, useState } from 'react'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import { raceScore, scoreAttempt } from './scoring'
@@ -99,7 +100,7 @@ function RoundScreen({
   onExit: () => void
 }) {
   const [typed, setTyped] = useState('')
-  const [startedAt] = useState(() => room.startedAt ?? Date.now())
+  const [startedAt] = useState(() => room.startedAt ?? serverNow())
   const [elapsed, setElapsed] = useState(0)
   const backspaces = useRef(0)
   const correctionAttempts = useRef(0)
@@ -126,7 +127,7 @@ function RoundScreen({
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setElapsed((Date.now() - startedAt) / 1000)
+      setElapsed((serverNow() - startedAt) / 1000)
     }, 100)
     return () => clearInterval(interval)
   }, [startedAt])
@@ -172,7 +173,7 @@ function RoundScreen({
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     if (finished.current || timeUp) return
     const value = e.target.value
-    const elapsedNow = (Date.now() - startedAt) / 1000
+    const elapsedNow = (serverNow() - startedAt) / 1000
 
     if (mode.suddenDeath) {
       const lastIndex = value.length - 1

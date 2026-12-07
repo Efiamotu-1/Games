@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 
 /** The current time, refreshed often enough to drive countdowns. */
-export function useNow(intervalMs = 100): number {
-  const [now, setNow] = useState(() => Date.now())
+export function useNow(intervalMs = 100, clock: () => number = Date.now): number {
+  const [now, setNow] = useState(clock)
   useEffect(() => {
-    setNow(Date.now())
-    const id = window.setInterval(() => setNow(Date.now()), intervalMs)
+    setNow(clock())
+    const id = window.setInterval(() => setNow(clock()), intervalMs)
     return () => window.clearInterval(id)
-  }, [intervalMs])
+  }, [intervalMs, clock])
   return now
 }

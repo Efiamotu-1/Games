@@ -1,3 +1,4 @@
+import { serverNow } from '../../shared/serverTime'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
@@ -127,8 +128,8 @@ interface FeedItem {
  */
 function Match({ room, payload, startedAt, selfId, onExit, saved }: MatchProps & { saved: RunResult | null }) {
   const { seed } = payload
-  const now = useNow(100)
-  const getT = useCallback(() => (Date.now() - startedAt) / 1000, [startedAt])
+  const now = useNow(100, serverNow)
+  const getT = useCallback(() => (serverNow() - startedAt) / 1000, [startedAt])
   const t = getT()
   const over = t >= ROUND_SECONDS
   // Players start side by side across the line, in the order they joined. Fixed when the match loads, so a friend

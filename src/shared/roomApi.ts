@@ -1,13 +1,16 @@
+import { serverNow, syncServerTime } from './serverTime'
 import { supabase } from './supabase'
 import type { Player, RaceResult, Room } from './types'
 import { colorForIndex, makeRoomCode } from './room'
 import { deviceId } from './identity'
+import { emailKey, rememberEmail } from './email'
 
 /** Seconds between "start" being triggered and the race actually beginning, so every player sees a synced countdown. */
 export const START_COUNTDOWN_SECONDS = 3
 
-function futureStartTime(): string {
-  return new Date(Date.now() + START_COUNTDOWN_SECONDS * 1000).toISOString()
+async function futureStartTime(): Promise<string> {
+  await syncServerTime()
+  return new Date(serverNow() + START_COUNTDOWN_SECONDS * 1000).toISOString()
 }
 
 interface RoomRow {
@@ -33,6 +36,8 @@ interface PlayerRow {
   waiting?: boolean
   /** Added by schema_ranking.sql. */
   device_id?: string | null
+  /** Added by schema_player_email.sql. */
+  email_key?: string | null
 }
 
 function playerFromRow(row: PlayerRow): Player {
@@ -44,6 +49,7 @@ function playerFromRow(row: PlayerRow): Player {
     ready: row.ready,
     waiting: row.waiting ?? false,
     deviceId: row.device_id ?? undefined,
+    emailKey: row.email_key ?? undefined,
   }
 }
 
@@ -81,6 +87,16 @@ async function insertPlayer(row: PlayerRow) {
   // The device_id column is missing until schema_ranking.sql has been run.
   if (error?.message.includes('device_id')) return (await supabase.from('room_players').insert(row)).error
   return error
+}
+
+/** Ties (or, with an empty email, unties) this player's points to an email. Only its scrambled code is sent. */
+export async function saveEmail(roomCode: string, playerId: string, email: string): Promise<void> {
+  const address = email.trim()
+  rememberEmail(address)
+  const key = address ? await emailKey(roomCode, address) : null
+  const { error } = await supabase.from('room_players').update({ email_key: key }).eq('id', playerId)
+  // The column is missing until schema_player_email.sql has been run.
+  if (error && !error.message.includes('email_key')) throw error
 }
 
 export async function createRoomOnServer(gameId: string, hostId: string, hostNickname: string): Promise<Room> {
@@ -157,7 +173,7 @@ export async function setRoomMode(code: string, mode: Record<string, unknown>): 
 export async function startRace(code: string, passage: string): Promise<void> {
   const { error } = await supabase
     .from('rooms')
-    .update({ status: 'in-game', passage, started_at: futureStartTime(), round_number: 1, eliminated_ids: [] })
+    .update({ status: 'in-game', passage, started_at: await futureStartTime(), round_number: 1, eliminated_ids: [] })
     .eq('code', code)
   if (error) throw error
 }
@@ -165,7 +181,7 @@ export async function startRace(code: string, passage: string): Promise<void> {
 export async function resetRoomForRematch(code: string, passage: string): Promise<void> {
   const { error: roomError } = await supabase
     .from('rooms')
-    .update({ status: 'in-game', passage, started_at: futureStartTime(), round_number: 1, eliminated_ids: [] })
+    .update({ status: 'in-game', passage, started_at: await futureStartTime(), round_number: 1, eliminated_ids: [] })
     .eq('code', code)
   if (roomError) throw roomError
 
@@ -195,7 +211,7 @@ export async function advanceEliminationRound(
     .update({
       eliminated_ids: eliminatedIds,
       passage: nextPassage,
-      started_at: futureStartTime(),
+      started_at: await futureStartTime(),
       round_number: eliminatedIds.length + 1,
     })
     .eq('code', code)

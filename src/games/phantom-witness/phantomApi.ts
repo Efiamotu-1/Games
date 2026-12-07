@@ -1,3 +1,4 @@
+import { serverNow, syncServerTime } from '../../shared/serverTime'
 import { supabase } from '../../shared/supabase'
 import { fetchLatestSceneBatch } from './scenes'
 import {
@@ -14,6 +15,7 @@ import {
  * chars_typed = rounds touched, result = the PhantomProgress).
  */
 export async function startPhantom(code: string, payload: PhantomPayload): Promise<void> {
+  await syncServerTime()
   // The game plays the newest AI-written scenes, pinned so every device loads the same ones. If there are none,
   // or they can't be reached, it plays the built-in scenes instead, and that is fixed for the room too.
   const batch = payload.batch ?? (await fetchLatestSceneBatch().catch(() => null)) ?? undefined
@@ -24,7 +26,7 @@ export async function startPhantom(code: string, payload: PhantomPayload): Promi
       status: 'in-game',
       round_payload: payload,
       // The first incident starts after a briefing, long enough to read the rules.
-      started_at: new Date(Date.now() + BRIEFING_SECONDS * 1000).toISOString(),
+      started_at: new Date(serverNow() + BRIEFING_SECONDS * 1000).toISOString(),
       round_number: 1,
       eliminated_ids: [],
     })

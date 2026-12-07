@@ -1,3 +1,4 @@
+import { serverNow, syncServerTime } from '../../shared/serverTime'
 import { supabase } from '../../shared/supabase'
 import { BRIEFING_SECONDS, type AnomalyPayload, type Records } from './rules'
 
@@ -18,13 +19,14 @@ export function isProgressFor(value: unknown, seed: number): value is AnomalyPro
 }
 
 export async function startAnomalyWatch(code: string, payload: AnomalyPayload): Promise<void> {
+  await syncServerTime()
   const { error } = await supabase
     .from('rooms')
     .update({
       status: 'in-game',
       round_payload: payload,
       // The first patrol starts after a briefing, long enough to read how the game works.
-      started_at: new Date(Date.now() + BRIEFING_SECONDS * 1000).toISOString(),
+      started_at: new Date(serverNow() + BRIEFING_SECONDS * 1000).toISOString(),
       round_number: 1,
       eliminated_ids: [],
     })

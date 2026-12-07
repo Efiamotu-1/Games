@@ -1,3 +1,4 @@
+import { syncServerTime } from '../shared/serverTime'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import LobbyScreen from './LobbyScreen'
 import RoomChat from './RoomChat'
@@ -32,6 +33,11 @@ export default function RoomScreen({
   const selfId = roomCode ? getOrCreatePlayerId(roomCode) : null
   const self = room?.players.find((p) => p.id === selfId)
   const joined = !!self
+
+  // Countdowns and round timers run on the server's clock, so measure it before a game starts.
+  useEffect(() => {
+    void syncServerTime()
+  }, [room?.status])
 
   const game =
     GAMES.find((g) => g.id === (room?.gameId ?? startGameId) && !g.hidden && g.multiplayerComponent) ?? ROOM_GAMES[0]
