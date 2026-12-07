@@ -1,5 +1,4 @@
 import { GAMES } from '../games/registry'
-import { setTruthOrDareEnabled, useTruthOrDareEnabled } from '../shared/featureFlags'
 
 interface HomeScreenProps {
   onPlaySolo: (gameId: string) => void
@@ -7,8 +6,6 @@ interface HomeScreenProps {
 }
 
 export default function HomeScreen({ onPlaySolo, onPlayWithFriends }: HomeScreenProps) {
-  // Subscribing re-renders this screen when the switch flips, so the card appears or disappears at once.
-  const truthOrDare = useTruthOrDareEnabled()
   return (
     <div className="min-h-screen flex flex-col items-center px-4 py-6 sm:py-10">
       <header className="w-full max-w-4xl flex items-center justify-between mb-6 sm:mb-10">
@@ -16,30 +13,6 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends }: HomeScreen
           <span className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-violet-400 shadow-[0_0_12px_2px_rgba(167,139,250,0.7)]" />
           Party Arcade
         </div>
-        <button
-          role="switch"
-          aria-checked={truthOrDare}
-          onClick={() => setTruthOrDareEnabled(!truthOrDare)}
-          title="Shows or hides the Truth or Dare game on this device"
-          className={`flex items-center gap-2.5 rounded-full border py-1.5 pl-3 pr-1.5 text-xs font-semibold transition-colors opacity-1 ${
-            truthOrDare
-              ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200'
-              : 'border-neutral-700 text-neutral-300 hover:border-neutral-500'
-          }`}
-        >
-          {truthOrDare ? 'ON' : 'OFF'}
-          <span
-            className={`relative inline-block h-5 w-9 rounded-full transition-colors ${
-              truthOrDare ? 'bg-emerald-400' : 'bg-neutral-700'
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
-                truthOrDare ? 'left-[1.1rem]' : 'left-0.5'
-              }`}
-            />
-          </span>
-        </button>
       </header>
 
       <main className="w-full max-w-4xl flex-1 space-y-6 sm:space-y-8">
