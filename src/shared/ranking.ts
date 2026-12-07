@@ -93,8 +93,8 @@ export function followEmails(rows: ResultRow[]): ResultRow[] {
   })
 }
 
-/** Totals one day's results. Most points first; wins break a tie. */
-export function rankDay(rows: ResultRow[]): RankedPlayer[] {
+/** Totals the results of a day, or of all time. Most points first; wins break a tie. */
+export function rankResults(rows: ResultRow[]): RankedPlayer[] {
   // One result per person per game: if two of theirs ended up in the same game, the better one counts.
   const best = new Map<string, ResultRow>()
   for (const row of rows) {

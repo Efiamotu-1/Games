@@ -1,21 +1,24 @@
 import { useState } from 'react'
 import { GAMES } from '../games/registry'
-import { followEmails, rankDay, useRoomResults, type ResultRow } from '../shared/ranking'
+import { followEmails, rankResults, useRoomResults, type ResultRow } from '../shared/ranking'
 import { serverNow } from '../shared/serverTime'
 
 const MEDALS = ['🥇', '🥈', '🥉']
 
+type Period = 'today' | 'yesterday' | 'all'
+
+const PERIODS: { id: Period; label: string; title: string; empty: string }[] = [
+  { id: 'today', label: 'Today', title: "Today's ranking", empty: 'No games finished yet. Every game you play here counts.' },
+  { id: 'yesterday', label: 'Yesterday', title: "Yesterday's ranking", empty: 'No games were finished yesterday.' },
+  { id: 'all', label: 'All time', title: 'All-time ranking', empty: 'No games finished yet. Every game you play here counts.' },
+]
+
 /** Days run midnight to midnight in Lagos, matching the database. */
-function today(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date(serverNow()))
+function lagosDay(daysAgo: number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date(serverNow() - daysAgo * 86_400_000))
 }
 
-function dayLabel(day: string): string {
-  if (day === today()) return 'Today'
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
-}
-
-/** The winners of each game played that day, newest first. */
+/** The winners of each of these games, newest first. */
 function gamesPlayed(rows: ResultRow[]) {
   const sessions = new Map<string, ResultRow[]>()
   for (const row of rows) sessions.set(row.session, [...(sessions.get(row.session) ?? []), row])
@@ -27,46 +30,42 @@ function gamesPlayed(rows: ResultRow[]) {
   }))
 }
 
-/** The room's ranking across every game played on a day. */
+/** The room's ranking across every game: for today, for yesterday, and since the room began. */
 export default function RoomLeaderboard({ roomCode }: { roomCode: string }) {
   const rows = followEmails(useRoomResults(roomCode))
-  const [picked, setPicked] = useState<string | null>(null)
+  const [period, setPeriod] = useState<Period>('today')
 
-  const now = today()
-  const days = [...new Set([now, ...rows.map((r) => r.day)])].sort().reverse()
-  const day = picked && days.includes(picked) ? picked : now
-  const dayRows = rows.filter((r) => r.day === day)
-  const ranked = rankDay(dayRows)
-  const games = gamesPlayed(dayRows)
+  const { title, empty } = PERIODS.find((p) => p.id === period)!
+  const day = lagosDay(period === 'yesterday' ? 1 : 0)
+  const shown = period === 'all' ? rows : rows.filter((r) => r.day === day)
+  const ranked = rankResults(shown)
+  const games = gamesPlayed(shown)
 
   return (
     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-5 space-y-3">
-      <p className="text-sm font-medium text-neutral-300">{day === now ? "Today's ranking" : `Ranking for ${dayLabel(day)}`}</p>
+      <p className="text-sm font-medium text-neutral-300">{title}</p>
 
-      {/* One tab per day the room played, newest first; swipe sideways for older days */}
-      {days.length > 1 && (
-        <div role="tablist" aria-label="Day" className="flex gap-2 overflow-x-auto pb-2">
-          {days.map((d) => (
-            <button
-              key={d}
-              type="button"
-              role="tab"
-              aria-selected={d === day}
-              onClick={() => setPicked(d)}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                d === day
-                  ? 'border-violet-400 bg-violet-500/15 text-violet-200'
-                  : 'border-neutral-800 text-neutral-400 hover:border-neutral-600'
-              }`}
-            >
-              {dayLabel(d)}
-            </button>
-          ))}
-        </div>
-      )}
+      <div role="tablist" aria-label="Ranking period" className="grid grid-cols-3 gap-2">
+        {PERIODS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={p.id === period}
+            onClick={() => setPeriod(p.id)}
+            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+              p.id === period
+                ? 'border-violet-400 bg-violet-500/15 text-violet-200'
+                : 'border-neutral-800 text-neutral-400 hover:border-neutral-600'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
 
       {ranked.length === 0 ? (
-        <p className="text-center text-sm text-neutral-500 py-3">No games finished yet. Every game you play here counts.</p>
+        <p className="text-center text-sm text-neutral-500 py-3">{empty}</p>
       ) : (
         <div className="space-y-2">
           {ranked.map((player, i) => (
@@ -83,13 +82,20 @@ export default function RoomLeaderboard({ roomCode }: { roomCode: string }) {
                   {player.games} {player.games === 1 ? 'game' : 'games'} · {player.wins} {player.wins === 1 ? 'win' : 'wins'}
                 </p>
               </div>
-              <span className="font-semibold tabular-nums text-sm shrink-0">{player.points} pts</span>
+              <span className="font-semibold tabular-nums text-sm shrink-0">{player.points} {player.points === 1 ? 'pt' : 'pts'}</span>
             </div>
           ))}
         </div>
       )}
 
-      {games.length > 0 && (
+      {/* All time would be too long a list, so it only gets the count */}
+      {period === 'all' && games.length > 0 && (
+        <p className="text-xs text-neutral-500">
+          {games.length} {games.length === 1 ? 'game' : 'games'} played
+        </p>
+      )}
+
+      {period !== 'all' && games.length > 0 && (
         <details className="text-xs text-neutral-500">
           <summary className="cursor-pointer select-none">
             {games.length} {games.length === 1 ? 'game' : 'games'} played
