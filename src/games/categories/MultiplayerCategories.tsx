@@ -19,6 +19,7 @@ import {
 import { useCategoriesSubmissions } from './useCategoriesSubmissions'
 import { getRandomPrompt, hintFor, isValidAnswer, wordsFor, type CategoryPrompt } from './wordBank'
 import { ROUND_SECONDS, toCategoriesMode } from './types'
+import { recordGameResult } from '../../shared/ranking'
 
 /** The hint opens with one letter, then fills in until only the last letter is missing. */
 const HINT_START_SECONDS = 8
@@ -300,6 +301,7 @@ function RoundResults({
     if (isLastRound) {
       const won = await finishCategoriesGame(room.code, room.roundNumber)
       if (!won) return
+      recordGameResult(room, ranked.map((r) => ({ player: r.player, score: r.total }))).catch(() => {})
       await Promise.all(
         ranked.map((r, i) =>
           saveCategoriesLeaderboardEntry({
@@ -407,7 +409,7 @@ function RoundResults({
               onClick={handleExit}
               className="flex-1 py-3 rounded-2xl bg-violet-500 hover:bg-violet-400 transition-colors text-white font-semibold"
             >
-              Back to Arcade
+              Leave room
             </button>
           </div>
         </main>

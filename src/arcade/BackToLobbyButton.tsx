@@ -3,15 +3,17 @@ import { returnRoomToLobby } from '../shared/roomApi'
 import type { Room } from '../shared/types'
 
 /**
- * For the host on a game's final results: takes the whole room back to the lobby to change the settings (or
- * the game mode) and start again. Everyone else is moved there automatically when the host does it.
+ * On a game's final results: the host takes the whole room back to the lobby to pick the next game (or change the
+ * settings). Everyone else is told to stay, and is moved there automatically when the host does it.
  */
 export default function BackToLobbyButton({ room, selfId }: { room: Room; selfId: string }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const isHost = room.players.find((p) => p.id === selfId)?.isHost ?? false
 
-  if (!isHost) return null
+  if (!isHost) {
+    return <p className="flex-1 self-center text-center text-xs text-neutral-500">Stay here: the host picks the next game.</p>
+  }
 
   async function go() {
     setBusy(true)
@@ -30,7 +32,7 @@ export default function BackToLobbyButton({ room, selfId }: { room: Room; selfId
       disabled={busy}
       className="flex-1 rounded-xl border border-neutral-700 py-3 text-sm font-medium transition-colors hover:border-neutral-500 disabled:opacity-50"
     >
-      {busy ? 'Opening lobby…' : failed ? 'Try again: change settings' : 'Change settings'}
+      {busy ? 'Opening lobby…' : failed ? 'Try again: next game' : 'Pick next game'}
     </button>
   )
 }

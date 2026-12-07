@@ -3,22 +3,25 @@ import { useEffect, useState } from 'react'
 export type Route =
   | { name: 'home' }
   | { name: 'solo'; gameId: string }
-  | { name: 'lobby'; gameId: string; roomCode: string | null }
-  | { name: 'play'; gameId: string; roomCode: string }
+  /**
+   * A room outlives any one game, so its address names only the room. `gameId` is just the game to start with when
+   * creating a new room.
+   */
+  | { name: 'room'; roomCode: string | null; gameId?: string }
 
 function parseLocation(): Route {
   const path = window.location.pathname
   const params = new URLSearchParams(window.location.search)
-  const roomCode = params.get('room')?.toUpperCase() || null
 
   const soloMatch = path.match(/^\/play\/([^/]+)\/solo\/?$/)
   if (soloMatch) return { name: 'solo', gameId: soloMatch[1] }
 
-  const playMatch = path.match(/^\/play\/([^/]+)\/race\/?$/)
-  if (playMatch && roomCode) return { name: 'play', gameId: playMatch[1], roomCode }
+  const roomMatch = path.match(/^\/room(?:\/([A-Za-z0-9]+))?\/?$/)
+  if (roomMatch) return { name: 'room', roomCode: roomMatch[1]?.toUpperCase() ?? null, gameId: params.get('game') ?? undefined }
 
-  const lobbyMatch = path.match(/^\/play\/([^/]+)\/lobby\/?$/)
-  if (lobbyMatch) return { name: 'lobby', gameId: lobbyMatch[1], roomCode }
+  // Links shared before rooms could change games still work.
+  const oldMatch = path.match(/^\/play\/([^/]+)\/(?:lobby|race)\/?$/)
+  if (oldMatch) return { name: 'room', roomCode: params.get('room')?.toUpperCase() || null, gameId: oldMatch[1] }
 
   return { name: 'home' }
 }
@@ -29,10 +32,9 @@ function routeToUrl(route: Route): string {
       return '/'
     case 'solo':
       return `/play/${route.gameId}/solo`
-    case 'lobby':
-      return route.roomCode ? `/play/${route.gameId}/lobby?room=${route.roomCode}` : `/play/${route.gameId}/lobby`
-    case 'play':
-      return `/play/${route.gameId}/race?room=${route.roomCode}`
+    case 'room':
+      if (route.roomCode) return `/room/${route.roomCode}`
+      return route.gameId ? `/room?game=${route.gameId}` : '/room'
   }
 }
 

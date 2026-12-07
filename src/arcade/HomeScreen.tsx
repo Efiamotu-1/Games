@@ -3,9 +3,10 @@ import { GAMES } from '../games/registry'
 interface HomeScreenProps {
   onPlaySolo: (gameId: string) => void
   onPlayWithFriends: (gameId: string) => void
+  onStartRoom: () => void
 }
 
-export default function HomeScreen({ onPlaySolo, onPlayWithFriends }: HomeScreenProps) {
+export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom }: HomeScreenProps) {
   return (
     <div className="min-h-screen flex flex-col items-center px-4 py-6 sm:py-10">
       <header className="w-full max-w-4xl flex items-center justify-between mb-6 sm:mb-10">
@@ -19,6 +20,13 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends }: HomeScreen
         <div className="text-center space-y-2">
           <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight">We&apos;re bored. Open Party Arcade.</h1>
           <p className="text-sm sm:text-base text-neutral-400">Pick a game, invite friends, and keep score.</p>
+          <button
+            onClick={onStartRoom}
+            className="mt-2 inline-block rounded-2xl bg-violet-500 hover:bg-violet-400 px-6 py-3 text-sm font-semibold text-white transition-colors"
+          >
+            Start or join a room
+          </button>
+          <p className="text-xs text-neutral-500">One link for your whole group. Switch games without leaving.</p>
         </div>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -72,7 +80,7 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends }: HomeScreen
                       onClick={() => onPlayWithFriends(game.id)}
                       className="flex-1 py-2 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-xs font-semibold transition-colors"
                     >
-                      Play with Friends
+                      Start a room
                     </button>
                   )}
                 </div>

@@ -1,25 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../games/registry'
 import { getOrCreatePlayerId, savePlayerId, clearPlayerId, newPlayerId } from '../shared/identity'
-import { createRoomOnServer, joinRoomOnServer, leaveRoom, removePlayer, setPlayerReady, setRoomMode } from '../shared/roomApi'
-import { useRoom } from '../shared/useRoom'
+import { changeRoomGame, createRoomOnServer, joinRoomOnServer, leaveRoom, removePlayer, setPlayerReady, setRoomMode } from '../shared/roomApi'
+import type { Room } from '../shared/types'
+import GamePicker from './GamePicker'
 import RoomLeaderboard from './RoomLeaderboard'
 import RoomChat from './RoomChat'
 import VoicePanel from './VoicePanel'
 import { leaveVoice } from '../shared/voice'
 
 interface LobbyScreenProps {
+  /** The game the room has picked (or will start with, before the room exists). */
   game: GameDefinition
-  prefillRoomCode: string | null
+  room: Room | null
+  roomCode: string | null
+  notice: string | null
   onRoomReady: (roomCode: string) => void
-  onStart: (roomCode: string) => void
   onExit: () => void
 }
 
-export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStart, onExit }: LobbyScreenProps) {
-  const room = useRoom(prefillRoomCode)
+export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady, onExit }: LobbyScreenProps) {
   const [startError, setStartError] = useState<string | null>(null)
-  const selfId = prefillRoomCode ? getOrCreatePlayerId(prefillRoomCode) : null
+  const selfId = roomCode ? getOrCreatePlayerId(roomCode) : null
+  const starting = useRef(false)
 
   useEffect(() => {
     if (!selfId) return
@@ -34,45 +37,26 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
   function handleExit() {
     if (selfId) {
       leaveRoom(selfId).catch(() => {})
-      if (prefillRoomCode) clearPlayerId(prefillRoomCode)
+      if (roomCode) clearPlayerId(roomCode)
     }
+    leaveVoice()
     onExit()
   }
 
   const alreadyJoined = !!room && !!selfId && room.players.some((p) => p.id === selfId)
 
-  // Having been in the room and no longer being in it means the host removed this player.
-  const wasJoined = useRef(false)
-  const starting = useRef(false)
-  const [removed, setRemoved] = useState(false)
-  useEffect(() => {
-    if (alreadyJoined) {
-      wasJoined.current = true
-      setRemoved(false)
-    } else if (room && wasJoined.current) {
-      wasJoined.current = false
-      setRemoved(true)
-      leaveVoice()
-    }
-  }, [room, alreadyJoined])
-
-  // Once in the room, follow it into the game. This includes joining one that is already under way.
-  const gameStarted = !!room && room.status !== 'lobby'
-  useEffect(() => {
-    if (alreadyJoined && gameStarted && prefillRoomCode) onStart(prefillRoomCode)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alreadyJoined, gameStarted])
-
-  if (!prefillRoomCode || !room || !selfId || !alreadyJoined) {
+  if (!roomCode || !room || !selfId || !alreadyJoined) {
     return (
       <JoinScreen
         game={game}
-        prefillRoomCode={prefillRoomCode}
-        notice={removed ? 'The host removed you from this room.' : null}
+        prefillRoomCode={roomCode}
+        notice={notice}
         onExit={onExit}
         onCreateRoom={async (nickname) => {
           const id = newPlayerId()
           const created = await createRoomOnServer(game.id, id, nickname || 'Host')
+          // A new room starts with the picked game's usual settings.
+          await setRoomMode(created.code, game.defaultMode).catch(() => {})
           savePlayerId(created.code, id)
           onRoomReady(created.code)
         }}
@@ -88,9 +72,10 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
 
   const currentRoom = room
   const self = currentRoom.players.find((p) => p.id === selfId)
-  const allReady = currentRoom.players.length >= game.minPlayers && currentRoom.players.every((p) => p.ready)
+  const tooMany = currentRoom.players.length > game.maxPlayers
+  const allReady = currentRoom.players.length >= game.minPlayers && !tooMany && currentRoom.players.every((p) => p.ready)
   const ModePicker = game.modePickerComponent
-  const inviteUrl = `${window.location.origin}/play/${game.id}/lobby?room=${room.code}`
+  const inviteUrl = `${window.location.origin}/room/${room.code}`
 
   async function toggleReady() {
     if (!self) return
@@ -115,7 +100,6 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
     try {
       const payload = game.getStartPayload?.() ?? ''
       await game.startGame?.(currentRoom.code, payload)
-      onStart(currentRoom.code)
     } catch (e) {
       setStartError(e instanceof Error ? e.message : 'Could not start the game. Try again.')
     } finally {
@@ -128,7 +112,7 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
       <header className="w-full max-w-2xl flex items-center justify-between mb-6 sm:mb-10">
         <button onClick={handleExit} className="flex items-center gap-2 text-base sm:text-lg font-semibold tracking-tight">
           <span className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-violet-400 shadow-[0_0_12px_2px_rgba(167,139,250,0.7)]" />
-          {game.name}
+          Party Arcade
         </button>
         <button onClick={handleExit} className="text-sm text-neutral-500 hover:text-neutral-300">
           ← Leave room
@@ -188,12 +172,25 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
           </div>
         </div>
 
+        <GamePicker
+          current={game}
+          playerCount={room.players.length}
+          isHost={!!self?.isHost}
+          onPick={(next) => {
+            setStartError(null)
+            changeRoomGame(currentRoom.code, next.id, next.defaultMode).catch(() =>
+              setStartError('Could not change the game. Try again.'),
+            )
+          }}
+        />
+
         {ModePicker && (
           <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-5">
             <p className="text-sm font-medium text-neutral-300 mb-3">
               Mode {!self?.isHost && <span className="text-neutral-500 font-normal">(set by host)</span>}
             </p>
             <ModePicker
+              key={game.id}
               mode={room.mode}
               disabled={!self?.isHost}
               onChange={(mode) => setRoomMode(currentRoom.code, mode).catch(() => {})}
@@ -220,7 +217,9 @@ export default function LobbyScreen({ game, prefillRoomCode, onRoomReady, onStar
             disabled={!allReady}
             className="w-full py-4 rounded-2xl bg-violet-500 hover:bg-violet-400 active:bg-violet-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-white font-semibold text-lg shadow-[0_8px_30px_-8px_rgba(167,139,250,0.6)]"
           >
-            {room.players.length < game.minPlayers
+            {tooMany
+              ? `${game.name} takes up to ${game.maxPlayers} players`
+              : room.players.length < game.minPlayers
               ? `Waiting for ${game.minPlayers - room.players.length} more player${
                   game.minPlayers - room.players.length === 1 ? '' : 's'
                 }`
@@ -307,7 +306,7 @@ function JoinScreen({
       <header className="w-full max-w-md flex items-center justify-between mb-6 sm:mb-10">
         <button onClick={onExit} className="flex items-center gap-2 text-base sm:text-lg font-semibold tracking-tight">
           <span className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-violet-400 shadow-[0_0_12px_2px_rgba(167,139,250,0.7)]" />
-          {game.name}
+          Party Arcade
         </button>
         <button onClick={onExit} className="text-sm text-neutral-500 hover:text-neutral-300">
           ← Back
@@ -316,8 +315,11 @@ function JoinScreen({
 
       <main className="w-full max-w-md flex-1 flex flex-col justify-center space-y-6 animate-pop-in">
         <div className="text-center space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">{game.name}</h1>
-          <p className="text-neutral-400 text-sm">{game.tagline}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Play with friends</h1>
+          <p className="text-neutral-400 text-sm">One room, one link: switch between games without leaving.</p>
+          {!prefillRoomCode && (
+            <p className="text-xs text-neutral-500">A new room starts on {game.name}. You can change it inside.</p>
+          )}
           {notice && <p className="text-sm text-rose-300">{notice}</p>}
           {prefillRoomCode && !notice && (
             <p className="text-xs text-violet-300 bg-violet-500/10 border border-violet-500/20 rounded-xl px-3 py-2 inline-block">

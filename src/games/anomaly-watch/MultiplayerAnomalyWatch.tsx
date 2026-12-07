@@ -30,6 +30,7 @@ import {
   type Records,
 } from './rules'
 import { captureMouse } from './view'
+import { recordGameResult } from '../../shared/ranking'
 
 interface Props {
   room: Room
@@ -204,6 +205,7 @@ function Match({ room, payload, startedAt, selfId, onExit, saved }: MatchProps &
         const totals = await fetchAnomalyScores(room.code, seed)
         const won = await finishAnomalyGame(room.code, { seed, totals })
         if (!won) return
+        recordGameResult(room, rank(players.current, totals).map((player) => ({ player, score: totals[player.id] ?? 0 }))).catch(() => {})
         await Promise.all(
           rank(players.current, totals).map((player, i) =>
             saveTournamentLeaderboardEntry({
@@ -222,6 +224,8 @@ function Match({ room, payload, startedAt, selfId, onExit, saved }: MatchProps &
         window.setTimeout(() => (closing.current = false), 2000)
       }
     })()
+  // The room details used here don't change during a game.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readyToClose, now, room.code, room.gameId, room.mode, seed])
 
   const score = totalScore(seed, records)
@@ -360,7 +364,7 @@ function FinalResults({
             onClick={onExit}
             className="flex-1 rounded-2xl bg-violet-500 py-3 font-semibold text-white transition-colors hover:bg-violet-400"
           >
-            Back to Arcade
+            Leave room
           </button>
         </div>
       </main>

@@ -327,3 +327,6 @@ export const GAMES: GameDefinition[] = [
     modePickerComponent: null,
   },
 ]
+
+/** The games a room can play together. */
+export const ROOM_GAMES = GAMES.filter((g) => g.available && !g.hidden && g.multiplayerComponent)

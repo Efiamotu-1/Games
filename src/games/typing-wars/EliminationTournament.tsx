@@ -23,6 +23,7 @@ import { toRaceMode, MODE_INFO, type RaceMode } from './types'
 import PeekablePassage from './PeekablePassage'
 import RaceCountdown, { isCountingDown } from './RaceCountdown'
 import ModeBadge from './ModeBadge'
+import { inOrder, recordGameResult } from '../../shared/ranking'
 
 interface EliminationTournamentProps {
   room: Room
@@ -427,6 +428,7 @@ function FinishingUp({ room, selfId, winner }: { room: Room; selfId: string; win
         ...[...room.eliminatedIds].reverse().map((id) => room.players.find((p) => p.id === id)).filter(Boolean),
       ] as Room['players']
 
+      recordGameResult(room, inOrder(placements)).catch(() => {})
       await Promise.all(
         placements.map((p, i) =>
           saveTournamentLeaderboardEntry({
@@ -443,6 +445,8 @@ function FinishingUp({ room, selfId, winner }: { room: Room; selfId: string; win
 
       await finishTournament(room.code)
     })()
+  // The room details used here don't change during a game.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHost, room.code, room.status, room.eliminatedIds, room.players, room.gameId, room.mode, room.roundNumber, winner])
 
   return (
@@ -535,7 +539,7 @@ function TournamentResults({ room, selfId, onExit }: { room: Room; selfId: strin
             onClick={handleExit}
             className="flex-1 py-3 rounded-2xl bg-violet-500 hover:bg-violet-400 transition-colors text-white font-semibold"
           >
-            Back to Arcade
+            Leave room
           </button>
         </div>
       </main>

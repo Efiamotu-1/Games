@@ -22,6 +22,9 @@ export function useRoom(code: string | null): Room | null {
     }
 
     refresh()
+    // Realtime doesn't reliably announce someone leaving, so also look now and then. A room lives a long time, and
+    // the others need to notice if the host has gone.
+    const poll = window.setInterval(refresh, 15000)
 
     const channel = supabase
       .channel(`room:${code}`)
@@ -35,6 +38,7 @@ export function useRoom(code: string | null): Room | null {
 
     return () => {
       cancelled = true
+      window.clearInterval(poll)
       supabase.removeChannel(channel)
     }
   }, [code])

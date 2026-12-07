@@ -15,6 +15,7 @@ import RackPlay from './RackPlay'
 import { UNIQUE_BONUS, findAll, rackFor } from './rules'
 import { computeStandings, freezeRound, type Standing } from './standings'
 import { isBlitzPayload, toBlitzMode, type BlitzPayload } from './types'
+import { recordGameResult } from '../../shared/ranking'
 
 /** How long a round's results stay up before the game moves on by itself. */
 const RESULTS_SECONDS = 10
@@ -234,6 +235,7 @@ function Results({
     if (isLastRound) {
       const won = await finishWordBlitz(room.code, room.roundNumber, frozenRef.current)
       if (!won) return
+      recordGameResult(room, rankedRef.current.map((r) => ({ player: r.player, score: r.total }))).catch(() => {})
       await Promise.all(
         rankedRef.current.map((r, i) =>
           saveWordBlitzLeaderboardEntry({
@@ -332,7 +334,7 @@ function Results({
             )}
             <BackToLobbyButton room={room} selfId={selfId} />
             <button onClick={handleExit} className="flex-1 py-3 rounded-2xl bg-violet-500 hover:bg-violet-400 transition-colors text-white font-semibold">
-              Back to Arcade
+              Leave room
             </button>
           </div>
         </main>

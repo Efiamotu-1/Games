@@ -28,3 +28,20 @@ export function clearPlayerId(roomCode: string): void {
 export function newPlayerId(): string {
   return makePlayerId()
 }
+
+const DEVICE_KEY = 'party-arcade-device'
+let fallbackDevice: string | null = null
+
+/** An id for this browser that lasts, unlike the per-room player id. */
+export function deviceId(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_KEY)
+    if (existing) return existing
+    const id = makePlayerId()
+    localStorage.setItem(DEVICE_KEY, id)
+    return id
+  } catch {
+    fallbackDevice ??= makePlayerId()
+    return fallbackDevice
+  }
+}

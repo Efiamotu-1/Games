@@ -6,6 +6,8 @@ export interface Player {
   ready: boolean
   /** Joined after the game started and is not taking part yet. */
   waiting?: boolean
+  /** Stays with the player's browser across rooms and rejoins, for the ranking. */
+  deviceId?: string
 }
 
 export interface Room {

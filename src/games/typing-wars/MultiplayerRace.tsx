@@ -12,6 +12,7 @@ import {
 } from '../../shared/roomApi'
 import { useRaceProgress } from '../../shared/useRaceProgress'
 import { saveRaceLeaderboardEntry } from '../../shared/roomLeaderboard'
+import { recordGameResult } from '../../shared/ranking'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { ShowChat } from '../../arcade/chatSlot'
 import { buildPassage } from './passages'
@@ -354,6 +355,21 @@ function RaceResults({
       return (b.progress?.charsTyped ?? 0) - (a.progress?.charsTyped ?? 0)
     })
 
+  // Once everyone is done, add the race to the room's ranking. Every device may try; it is recorded once.
+  const everyoneDone = ranked.length > 1 && ranked.every((r) => r.progress?.finished)
+  useEffect(() => {
+    if (!everyoneDone) return
+    recordGameResult(
+      room,
+      ranked.map(({ player, progress: p }) => ({
+        player,
+        // Finishers by race score; anyone knocked out comes after them, by how far they got.
+        score: p?.result && !p.result.eliminated ? 1_000_000 + raceScore(p.result.wpm, p.result.accuracyChar) : (p?.charsTyped ?? 0),
+      })),
+    ).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [everyoneDone])
+
   const medals = ['🥇', '🥈', '🥉']
   const winner = ranked[0]
   const selfResult = progress.find((p) => p.playerId === selfId)?.result
@@ -483,7 +499,7 @@ function RaceResults({
             onClick={handleExit}
             className="flex-1 py-3 rounded-2xl bg-violet-500 hover:bg-violet-400 transition-colors text-white font-semibold"
           >
-            Back to Arcade
+            Leave room
           </button>
         </div>
       </main>

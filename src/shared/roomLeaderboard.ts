@@ -168,7 +168,10 @@ export function useRoomLeaderboard(roomCode: string | null): RoomLeaderboardEntr
         { event: 'INSERT', schema: 'public', table: 'room_leaderboard', filter: `room_code=eq.${code}` },
         refresh,
       )
-      .subscribe()
+      // Look again once listening: results written between the first look and now would otherwise be missed.
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') refresh()
+      })
 
     return () => {
       cancelled = true

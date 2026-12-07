@@ -355,7 +355,7 @@ function FinalResults({
             }}
             className="flex-1 rounded-2xl bg-violet-500 py-3 font-semibold text-white hover:bg-violet-400"
           >
-            Back to Arcade
+            Leave room
           </button>
         </div>
       </main>

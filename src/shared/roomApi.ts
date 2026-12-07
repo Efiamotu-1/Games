@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
 import type { Player, RaceResult, Room } from './types'
 import { colorForIndex, makeRoomCode } from './room'
+import { deviceId } from './identity'
 
 /** Seconds between "start" being triggered and the race actually beginning, so every player sees a synced countdown. */
 export const START_COUNTDOWN_SECONDS = 3
@@ -30,6 +31,8 @@ interface PlayerRow {
   ready: boolean
   /** Added by schema_late_join.sql. */
   waiting?: boolean
+  /** Added by schema_ranking.sql. */
+  device_id?: string | null
 }
 
 function playerFromRow(row: PlayerRow): Player {
@@ -40,6 +43,7 @@ function playerFromRow(row: PlayerRow): Player {
     isHost: row.is_host,
     ready: row.ready,
     waiting: row.waiting ?? false,
+    deviceId: row.device_id ?? undefined,
   }
 }
 
@@ -72,6 +76,13 @@ async function fetchRoom(code: string): Promise<Room | null> {
   }
 }
 
+async function insertPlayer(row: PlayerRow) {
+  const { error } = await supabase.from('room_players').insert({ ...row, device_id: deviceId() })
+  // The device_id column is missing until schema_ranking.sql has been run.
+  if (error?.message.includes('device_id')) return (await supabase.from('room_players').insert(row)).error
+  return error
+}
+
 export async function createRoomOnServer(gameId: string, hostId: string, hostNickname: string): Promise<Room> {
   let code = makeRoomCode()
 
@@ -93,7 +104,7 @@ export async function createRoomOnServer(gameId: string, hostId: string, hostNic
     is_host: true,
     ready: true,
   }
-  const { error: playerError } = await supabase.from('room_players').insert(host)
+  const playerError = await insertPlayer(host)
   if (playerError) throw playerError
 
   const room = await fetchRoom(code)
@@ -118,7 +129,7 @@ export async function joinRoomOnServer(code: string, playerId: string, nickname:
     ready: false,
     ...(late ? { waiting: true } : {}),
   }
-  const { error } = await supabase.from('room_players').insert(player)
+  const error = await insertPlayer(player)
   // The waiting column is missing until schema_late_join.sql has been run.
   if (error && late && error.message.includes('waiting')) throw new Error('This game has already started')
   if (error) throw error
@@ -280,4 +291,32 @@ export async function returnRoomToLobby(code: string): Promise<void> {
 
   // Clear the finished game's leftovers. Categories resets its own answers when the next game starts.
   await supabase.from('race_progress').delete().eq('room_code', code)
+}
+
+/** The host moves the room on to a different game. Everyone stays; the others have to ready up again. */
+export async function changeRoomGame(code: string, gameId: string, mode: Record<string, unknown>): Promise<void> {
+  // Clear the last game's rows first, so the next game can't read them.
+  await supabase.from('race_progress').delete().eq('room_code', code)
+
+  const { error } = await supabase
+    .from('rooms')
+    .update({ game_id: gameId, mode, passage: null, round_payload: null, started_at: null, round_number: 1, eliminated_ids: [] })
+    .eq('code', code)
+    .eq('status', 'lobby')
+  if (error) throw error
+
+  const { error: readyError } = await supabase.from('room_players').update({ ready: false }).eq('room_code', code).eq('is_host', false)
+  if (readyError) throw readyError
+}
+
+/** Takes over as host, for when the host has left the room. */
+export async function claimHost(playerId: string): Promise<void> {
+  const { error } = await supabase.from('room_players').update({ is_host: true, ready: true }).eq('id', playerId)
+  if (error) throw error
+}
+
+/** Sits a player out of the game in progress (they are let back in when the next round or game begins). */
+export async function sitOut(playerId: string): Promise<void> {
+  const { error } = await supabase.from('room_players').update({ waiting: true }).eq('id', playerId)
+  if (error) throw error
 }

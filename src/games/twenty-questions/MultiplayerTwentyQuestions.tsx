@@ -4,6 +4,7 @@ import type { Player, Room } from '../../shared/types'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import { leaveRoom } from '../../shared/roomApi'
 import { endTwentyQuestionsGame, nextRound, rematchTwentyQuestions, writeRound } from './twentyQApi'
+import { recordGameResult } from '../../shared/ranking'
 import {
   CATEGORIES,
   STUMP_POINTS,
@@ -479,6 +480,11 @@ function FinalResults({
     .map((p) => ({ player: p, score: payload.scores[p.id] ?? 0 }))
     .sort((a, b) => b.score - a.score)
   const top = rows[0]?.score ?? 0
+  // Add the game to the room's ranking. Every device may try; it is recorded once.
+  useEffect(() => {
+    if (room.status === 'finished' && top > 0) recordGameResult(room, rows).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.status])
 
   async function playAgain() {
     setBusy(true)
@@ -533,7 +539,7 @@ function FinalResults({
             }}
             className="flex-1 rounded-2xl bg-violet-500 py-3 font-semibold text-white hover:bg-violet-400"
           >
-            Back to Arcade
+            Leave room
           </button>
         </div>
       </main>

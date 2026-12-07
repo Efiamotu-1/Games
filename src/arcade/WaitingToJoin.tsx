@@ -8,11 +8,14 @@ export default function WaitingToJoin({
   gameName,
   selfId,
   onExit,
+  message,
 }: {
   room: Room
   gameName: string
   selfId: string
   onExit: () => void
+  /** Replaces the usual explanation, e.g. for a phone sitting out a computer-only game. */
+  message?: string
 }) {
   useEffect(() => {
     function handleUnload() {
@@ -29,9 +32,9 @@ export default function WaitingToJoin({
       </p>
       <h1 className="text-2xl font-semibold tracking-tight">You&apos;re in!</h1>
       <p className="max-w-sm text-sm text-neutral-400">
-        {room.status === 'finished'
+        {message ?? (room.status === 'finished'
           ? 'The last game just ended. You’ll join when the host starts the next one.'
-          : 'A game is under way. You’ll join automatically at the next round, or the next game if this one has no more rounds.'}
+          : 'A game is under way. You’ll join automatically at the next round, or the next game if this one has no more rounds.')}
       </p>
       <div className="flex max-w-md flex-wrap justify-center gap-2">
         {room.players.map((p) => (

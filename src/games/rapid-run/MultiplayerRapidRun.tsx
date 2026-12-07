@@ -21,6 +21,7 @@ import {
   type RapidPayload,
 } from './types'
 import { compareProgress, useRapidProgress, type RapidProgress } from './useRapidProgress'
+import { inOrder, recordGameResult } from '../../shared/ranking'
 
 interface MultiplayerRapidRunProps {
   room: Room
@@ -249,6 +250,7 @@ function RoundScreen({
     for (const p of survivors) nextTotals[p.id] = runningTotal(carry, progress, p.id)
 
     async function saveStandings(placements: RoomPlayer[]) {
+      recordGameResult(room, inOrder(placements)).catch(() => {})
       await Promise.all(
         placements.map((p, i) =>
           saveTournamentLeaderboardEntry({
@@ -286,6 +288,8 @@ function RoundScreen({
         advancing.current = false
       }
     })()
+  // The room details used here don't change during a game.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ended, allSubmitted, survivors, progress, carry, isElimination, isLastRound, payload.seed, payload.game, payload.batch, payload.bank, room.code, room.eliminatedIds, room.players, room.roundNumber, room.gameId, room.mode])
 
   const header = (
@@ -604,7 +608,7 @@ function FinalResults({
             }}
             className="flex-1 rounded-2xl bg-violet-500 py-3 font-semibold text-white transition-colors hover:bg-violet-400"
           >
-            Back to Arcade
+            Leave room
           </button>
         </div>
       </main>
