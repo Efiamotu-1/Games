@@ -80,7 +80,7 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom 
                       onClick={() => onPlayWithFriends(game.id)}
                       className="flex-1 py-2 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-xs font-semibold transition-colors"
                     >
-                      Start a room
+                      Play with friends
                     </button>
                   )}
                 </div>
