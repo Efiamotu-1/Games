@@ -27,6 +27,8 @@ export interface LiarsPayload {
   /** What the speaker has been told to do this turn. */
   card: Verdict
   prompt: string
+  /** The speaker has used their one change of topic this turn. */
+  swapped: boolean
   claim: string | null
   /** The votes as counted, filled in at the reveal. */
   votes: Record<string, Verdict>
@@ -67,12 +69,13 @@ export const PROMPTS = [
 ]
 
 /** A fresh turn: a new card, and a prompt that differs from the last one. */
-export function newTurn(lastPrompt = ''): Pick<LiarsPayload, 'phase' | 'card' | 'prompt' | 'claim' | 'votes'> {
+export function newTurn(lastPrompt = ''): Pick<LiarsPayload, 'phase' | 'card' | 'prompt' | 'swapped' | 'claim' | 'votes'> {
   const choices = PROMPTS.filter((p) => p !== lastPrompt)
   return {
     phase: 'claim',
     card: Math.random() < 0.5 ? 'truth' : 'lie',
     prompt: choices[Math.floor(Math.random() * choices.length)],
+    swapped: false,
     claim: null,
     votes: {},
   }

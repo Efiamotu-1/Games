@@ -184,13 +184,19 @@ function Turn({
                 >
                   Make the claim
                 </button>
-                <button
-                  onClick={() => void run(() => writeTurn(room.code, turn, payload.v, { ...payload, ...newTurn(prompt), card }))}
-                  disabled={busy}
-                  className="text-xs text-neutral-500 hover:text-neutral-300"
-                >
-                  Different topic
-                </button>
+                {payload.swapped ? (
+                  <p className="text-xs text-neutral-600">You've used your topic change for this turn.</p>
+                ) : (
+                  <button
+                    onClick={() =>
+                      void run(() => writeTurn(room.code, turn, payload.v, { ...payload, ...newTurn(prompt), card, swapped: true }))
+                    }
+                    disabled={busy}
+                    className="text-xs text-neutral-500 hover:text-neutral-300"
+                  >
+                    Different topic (once)
+                  </button>
+                )}
               </>
             ) : (
               <h1 className="text-2xl font-semibold animate-pulse">{speakerName} is preparing a claim…</h1>
