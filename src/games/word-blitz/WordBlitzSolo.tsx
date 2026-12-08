@@ -4,7 +4,7 @@ import { fetchDailyRack, type DailyRack } from './dailyApi'
 import RackPlay from './RackPlay'
 import { canMake, findAll, makeRack, pointsFor, randomSeed, scoreWords, tierFor, TIERS, type Rack } from './rules'
 
-const LENGTHS = [60, 90, 120] as const
+const LENGTHS = [60, 90, 120, 180, 240, 300] as const
 type Kind = 'daily' | 'random'
 type Phase = 'menu' | 'loading' | 'playing' | 'done'
 
@@ -153,7 +153,7 @@ export default function WordBlitzSolo({ onExit }: { onExit: () => void }) {
                     : 'border-neutral-800 text-neutral-400 hover:border-neutral-700 hover:text-neutral-200'
                 }`}
               >
-                {s} seconds
+                {s < 180 ? `${s} seconds` : `${s / 60} minutes`}
               </button>
             ))}
           </div>

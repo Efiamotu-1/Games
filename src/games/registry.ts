@@ -28,6 +28,27 @@ import MultiplayerTwentyQuestions from './twenty-questions/MultiplayerTwentyQues
 import TwentyQuestionsModePicker from './twenty-questions/TwentyQuestionsModePicker'
 import { startTwentyQuestions } from './twenty-questions/twentyQApi'
 import { DEFAULT_TWENTYQ_MODE, newTwentyQPayload, type TwentyQPayload } from './twenty-questions/types'
+import MultiplayerEmoji from './emoji-pictionary/MultiplayerEmoji'
+import EmojiSolo from './emoji-pictionary/EmojiSolo'
+import EmojiModePicker from './emoji-pictionary/EmojiModePicker'
+import { DEFAULT_EMOJI_MODE, newEmojiPayload } from './emoji-pictionary/rules'
+import MultiplayerQuickDraw from './quick-draw/MultiplayerQuickDraw'
+import QuickDrawModePicker from './quick-draw/QuickDrawModePicker'
+import { startQuickDraw } from './quick-draw/quickDrawApi'
+import { DEFAULT_QUICKDRAW_MODE, newQuickDrawPayload, type QuickDrawPayload } from './quick-draw/rules'
+import MultiplayerNumberDuel from './number-duel/MultiplayerNumberDuel'
+import NumberDuelSolo from './number-duel/NumberDuelSolo'
+import NumberDuelModePicker from './number-duel/NumberDuelModePicker'
+import { DEFAULT_NUMBERDUEL_MODE, newNumberDuelPayload } from './number-duel/rules'
+import MemoryBattleSolo from './memory-battle/MemoryBattleSolo'
+import MultiplayerMemory from './memory-battle/MultiplayerMemory'
+import MemoryModePicker from './memory-battle/MemoryModePicker'
+import { newMemoryPayload, startMemoryBattle, type MemoryPayload } from './memory-battle/memoryApi'
+import { DEFAULT_MEMORY_MODE } from './memory-battle/rules'
+import MultiplayerLiars from './liars-challenge/MultiplayerLiars'
+import LiarsModePicker from './liars-challenge/LiarsModePicker'
+import { startLiars } from './liars-challenge/liarsApi'
+import { DEFAULT_LIARS_MODE, newLiarsPayload, type LiarsPayload } from './liars-challenge/rules'
 import { startAnomalyWatch } from './anomaly-watch/anomalyApi'
 import { newAnomalyPayload, type AnomalyPayload } from './anomaly-watch/rules'
 import { startRedLight } from './red-light-bodycam/redLightApi'
@@ -231,17 +252,17 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'emoji-pictionary',
     name: 'Emoji Pictionary',
-    tagline: 'Guess movies, songs, and places from emojis.',
+    tagline: 'Guess movies, songs, places, food and sayings from emojis, solo or against your friends.',
     minPlayers: 2,
-    maxPlayers: 12,
-    available: false,
-    supportsSolo: false,
-    soloComponent: null,
-    multiplayerComponent: null,
-    getStartPayload: null,
-    startGame: null,
-    defaultMode: {},
-    modePickerComponent: null,
+    maxPlayers: 30,
+    available: true,
+    supportsSolo: true,
+    soloComponent: EmojiSolo,
+    multiplayerComponent: MultiplayerEmoji,
+    getStartPayload: newEmojiPayload,
+    startGame: (code, payload) => startCategoriesRound(code, payload as object),
+    defaultMode: { ...DEFAULT_EMOJI_MODE },
+    modePickerComponent: EmojiModePicker,
   },
   {
     id: 'quick-draw',
@@ -249,14 +270,14 @@ export const GAMES: GameDefinition[] = [
     tagline: 'See a prompt, draw it, everyone guesses.',
     minPlayers: 2,
     maxPlayers: 10,
-    available: false,
+    available: true,
     supportsSolo: false,
     soloComponent: null,
-    multiplayerComponent: null,
-    getStartPayload: null,
-    startGame: null,
-    defaultMode: {},
-    modePickerComponent: null,
+    multiplayerComponent: MultiplayerQuickDraw,
+    getStartPayload: newQuickDrawPayload,
+    startGame: (code, payload) => startQuickDraw(code, payload as QuickDrawPayload),
+    defaultMode: { ...DEFAULT_QUICKDRAW_MODE },
+    modePickerComponent: QuickDrawModePicker,
   },
   {
     id: 'reaction-race',
@@ -279,14 +300,14 @@ export const GAMES: GameDefinition[] = [
     tagline: 'Memorize increasingly difficult sequences.',
     minPlayers: 2,
     maxPlayers: 8,
-    available: false,
-    supportsSolo: false,
-    soloComponent: null,
-    multiplayerComponent: null,
-    getStartPayload: null,
-    startGame: null,
-    defaultMode: {},
-    modePickerComponent: null,
+    available: true,
+    supportsSolo: true,
+    soloComponent: MemoryBattleSolo,
+    multiplayerComponent: MultiplayerMemory,
+    getStartPayload: newMemoryPayload,
+    startGame: (code, payload) => startMemoryBattle(code, payload as MemoryPayload),
+    defaultMode: { ...DEFAULT_MEMORY_MODE },
+    modePickerComponent: MemoryModePicker,
   },
   {
     id: 'imposter',
@@ -306,32 +327,32 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'number-duel',
     name: 'Number Duel',
-    tagline: 'Solve quick arithmetic challenges.',
+    tagline: 'Race to solve quick sums that get harder as you go, solo or against your friends.',
     minPlayers: 2,
     maxPlayers: 8,
-    available: false,
-    supportsSolo: false,
-    soloComponent: null,
-    multiplayerComponent: null,
-    getStartPayload: null,
-    startGame: null,
-    defaultMode: {},
-    modePickerComponent: null,
+    available: true,
+    supportsSolo: true,
+    soloComponent: NumberDuelSolo,
+    multiplayerComponent: MultiplayerNumberDuel,
+    getStartPayload: newNumberDuelPayload,
+    startGame: (code, payload) => startCategoriesRound(code, payload as object),
+    defaultMode: { ...DEFAULT_NUMBERDUEL_MODE },
+    modePickerComponent: NumberDuelModePicker,
   },
   {
     id: 'liars-challenge',
     name: "Liar's Challenge",
-    tagline: "Players make claims; everyone decides who's lying.",
+    tagline: 'Make a claim, true or made up. Everyone else decides whether you are lying.',
     minPlayers: 3,
     maxPlayers: 12,
-    available: false,
+    available: true,
     supportsSolo: false,
     soloComponent: null,
-    multiplayerComponent: null,
-    getStartPayload: null,
-    startGame: null,
-    defaultMode: {},
-    modePickerComponent: null,
+    multiplayerComponent: MultiplayerLiars,
+    getStartPayload: newLiarsPayload,
+    startGame: (code, payload) => startLiars(code, payload as LiarsPayload),
+    defaultMode: { ...DEFAULT_LIARS_MODE },
+    modePickerComponent: LiarsModePicker,
   },
 ]
 

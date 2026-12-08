@@ -67,14 +67,17 @@ export default function RoomScreen({
     if (needsHost && selfId) claimHost(selfId).catch(() => {})
   }, [needsHost, selfId])
 
-  // Whoever made the room gets the controls back on returning. Once per visit, so two tabs can't keep swapping.
+  // Whoever made the room gets the controls back on returning, but only in the lobby: taking them mid-game, while
+  // sitting out, would leave the game with nobody to run it. Once per visit, so two tabs can't keep swapping.
   const reclaimed = useRef(false)
   const isHost = !!self?.isHost
+  const inLobby = room?.status === 'lobby'
   useEffect(() => {
-    if (!joined || !roomCode || !selfId || reclaimed.current || !isOwnRoom(roomCode)) return
+    if (!joined) reclaimed.current = false
+    if (!joined || !inLobby || !roomCode || !selfId || reclaimed.current || !isOwnRoom(roomCode)) return
     reclaimed.current = true
     if (!isHost) makeHost(roomCode, selfId).catch(() => {})
-  }, [joined, isHost, roomCode, selfId])
+  }, [joined, inLobby, isHost, roomCode, selfId])
 
   useRoomUpkeep(room, selfId, joined)
 

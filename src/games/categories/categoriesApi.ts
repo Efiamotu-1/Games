@@ -24,7 +24,7 @@ async function clearCategoriesSubmissions(code: string): Promise<void> {
 }
 
 /** Starts round 1: sets the room in-game with the first prompt and a synced countdown. */
-export async function startCategoriesRound(code: string, prompt: CategoryPrompt): Promise<void> {
+export async function startCategoriesRound(code: string, prompt: CategoryPrompt | object): Promise<void> {
   // Clear first, so nobody can see the old answers once the new round is live.
   await clearCategoriesSubmissions(code)
   const { error } = await supabase
@@ -43,7 +43,7 @@ export async function startCategoriesRound(code: string, prompt: CategoryPrompt)
 export async function advanceCategoriesRound(
   code: string,
   expectedRound: number,
-  nextPrompt: CategoryPrompt,
+  nextPrompt: CategoryPrompt | object,
 ): Promise<void> {
   const { error } = await supabase
     .from('rooms')
