@@ -9,8 +9,9 @@ import { ChatSlotContext } from './chatSlotContext'
 import { GAMES, NO_MUSIC_GAMES, ROOM_GAMES, STAGE_GAMES, type GameDefinition } from '../games/registry'
 import SoundButton from './SoundButton'
 import { useRoom } from '../shared/useRoom'
-import { getOrCreatePlayerId } from '../shared/identity'
-import { claimHost, returnRoomToLobby, sitOut } from '../shared/roomApi'
+import { useRoomUpkeep } from '../shared/useRoomUpkeep'
+import { getOrCreatePlayerId, isOwnRoom } from '../shared/identity'
+import { claimHost, makeHost, returnRoomToLobby, sitOut } from '../shared/roomApi'
 import { leaveVoice } from '../shared/voice'
 import { isTouchOnly } from '../shared/touch'
 import type { Room } from '../shared/types'
@@ -65,6 +66,17 @@ export default function RoomScreen({
   useEffect(() => {
     if (needsHost && selfId) claimHost(selfId).catch(() => {})
   }, [needsHost, selfId])
+
+  // Whoever made the room gets the controls back on returning. Once per visit, so two tabs can't keep swapping.
+  const reclaimed = useRef(false)
+  const isHost = !!self?.isHost
+  useEffect(() => {
+    if (!joined || !roomCode || !selfId || reclaimed.current || !isOwnRoom(roomCode)) return
+    reclaimed.current = true
+    if (!isHost) makeHost(roomCode, selfId).catch(() => {})
+  }, [joined, isHost, roomCode, selfId])
+
+  useRoomUpkeep(room, selfId, joined)
 
   // The sound button is outside the lobby/game switch, so the music carries on from one to the other.
   return (

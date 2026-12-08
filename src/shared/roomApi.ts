@@ -332,6 +332,13 @@ export async function claimHost(playerId: string): Promise<void> {
   if (error) throw error
 }
 
+/** Makes this player the only host of the room. */
+export async function makeHost(roomCode: string, playerId: string): Promise<void> {
+  await claimHost(playerId)
+  const { error } = await supabase.from('room_players').update({ is_host: false }).eq('room_code', roomCode).neq('id', playerId)
+  if (error) throw error
+}
+
 /** Sits a player out of the game in progress (they are let back in when the next round or game begins). */
 export async function sitOut(playerId: string): Promise<void> {
   const { error } = await supabase.from('room_players').update({ waiting: true }).eq('id', playerId)

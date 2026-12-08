@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../games/registry'
-import { getOrCreatePlayerId, savePlayerId, clearPlayerId, newPlayerId } from '../shared/identity'
+import { getOrCreatePlayerId, savePlayerId, clearPlayerId, newPlayerId, rememberOwnRoom } from '../shared/identity'
 import { changeRoomGame, createRoomOnServer, joinRoomOnServer, leaveRoom, removePlayer, saveEmail, setPlayerReady, setRoomMode } from '../shared/roomApi'
 import { looksLikeEmail, rememberedEmail } from '../shared/email'
 import PlayerEmail from './PlayerEmail'
@@ -63,6 +63,7 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
           // Never let the optional email stop someone getting into the room.
           await saveEmail(created.code, id, email).catch(() => {})
           savePlayerId(created.code, id)
+          rememberOwnRoom(created.code)
           onRoomReady(created.code)
         }}
         onJoinRoom={async (code, nickname, email) => {

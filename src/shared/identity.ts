@@ -45,3 +45,22 @@ export function deviceId(): string {
     return fallbackDevice
   }
 }
+
+const OWNER_PREFIX = 'party-arcade-owner:'
+
+/** Remembers that this browser made the room, so its owner gets the host controls back on returning. */
+export function rememberOwnRoom(roomCode: string): void {
+  try {
+    localStorage.setItem(`${OWNER_PREFIX}${roomCode}`, 'yes')
+  } catch {
+    // Storage unavailable: the owner is treated like anyone else when they return.
+  }
+}
+
+export function isOwnRoom(roomCode: string): boolean {
+  try {
+    return localStorage.getItem(`${OWNER_PREFIX}${roomCode}`) === 'yes'
+  } catch {
+    return false
+  }
+}
