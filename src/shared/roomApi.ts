@@ -242,12 +242,16 @@ export async function leaveRoom(playerId: string): Promise<void> {
   if (error) throw error
 }
 
-/** The host takes someone out of a lobby. */
+/** The host takes someone out of the room, in the lobby or in the middle of a game. */
 export async function removePlayer(roomCode: string, playerId: string): Promise<void> {
   await leaveRoom(playerId)
   // Realtime doesn't reliably announce deletions to a filtered subscription, so touch the room: that tells every
-  // device, including the removed one, to reload the player list.
-  const { error } = await supabase.from('rooms').update({ status: 'lobby' }).eq('code', roomCode).eq('status', 'lobby')
+  // device, including the removed one, to reload the player list. The room is written back with the status it
+  // already has, so a game under way carries on.
+  const { data, error: readError } = await supabase.from('rooms').select('status').eq('code', roomCode).maybeSingle()
+  if (readError) throw readError
+  if (!data) return
+  const { error } = await supabase.from('rooms').update({ status: data.status }).eq('code', roomCode).eq('status', data.status)
   if (error) throw error
 }
 

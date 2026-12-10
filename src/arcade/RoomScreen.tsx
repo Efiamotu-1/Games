@@ -11,7 +11,7 @@ import SoundButton from './SoundButton'
 import { useRoom } from '../shared/useRoom'
 import { useRoomUpkeep } from '../shared/useRoomUpkeep'
 import { getOrCreatePlayerId, isOwnRoom } from '../shared/identity'
-import { claimHost, makeHost, returnRoomToLobby, sitOut } from '../shared/roomApi'
+import { claimHost, makeHost, removePlayer, returnRoomToLobby, sitOut } from '../shared/roomApi'
 import { leaveVoice } from '../shared/voice'
 import { isTouchOnly } from '../shared/touch'
 import type { Room } from '../shared/types'
@@ -149,7 +149,9 @@ function PlayScreen({ room, game, selfId, onExit }: { room: Room; game: GameDefi
       <Suspense fallback={<LoadingScreen />}>
         <MultiplayerComponent room={playing} selfId={selfId} onExit={onExit} />
       </Suspense>
-      {room.status === 'in-game' && hasHostControls(room.players.find((p) => p.id === selfId)) && <EndGameButton roomCode={room.code} />}
+      {room.status === 'in-game' && hasHostControls(room.players.find((p) => p.id === selfId)) && (
+        <HostTools room={room} selfId={selfId} />
+      )}
       {room.status === 'finished' || chatRequests > 0 ? (
         <>
           <RoomChat room={room} selfId={selfId} />
@@ -162,23 +164,66 @@ function PlayScreen({ room, game, selfId, onExit }: { room: Room; game: GameDefi
   )
 }
 
-/** Lets the host or co-host call off a game that is under way, so the room can move on to another. */
-function EndGameButton({ roomCode }: { roomCode: string }) {
+const hostToolClass =
+  'rounded-full border border-neutral-800 bg-neutral-950/90 px-3 py-1 text-[11px] text-neutral-500 transition-colors hover:border-rose-400/60 hover:text-rose-300'
+
+/**
+ * Lets the host or co-host call off a game that is under way, so the room can move on to another, or remove a
+ * player who has gone and is holding the game up.
+ */
+function HostTools({ room, selfId }: { room: Room; selfId: string }) {
   const [busy, setBusy] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const others = room.players.filter((p) => p.id !== selfId)
+
+  async function remove(playerId: string, nickname: string) {
+    if (!window.confirm(`Remove ${nickname} from the room? The game carries on without them.`)) return
+    try {
+      await removePlayer(room.code, playerId)
+      setPicking(false)
+    } catch {
+      window.alert('Could not remove that player. Try again.')
+    }
+  }
+
   return (
-    <button
-      disabled={busy}
-      // Keeps the cursor (and a phone's keyboard) in the game if the question is cancelled.
+    <div
+      // Keeps the cursor (and a phone's keyboard) in the game if a question is cancelled.
       onPointerDown={(e) => e.preventDefault()}
-      onClick={() => {
-        if (!window.confirm('End this game for everyone and go back to the lobby? A game that is not finished does not count in the ranking.')) return
-        setBusy(true)
-        returnRoomToLobby(roomCode).catch(() => setBusy(false))
-      }}
-      className="fixed top-2 left-1/2 -translate-x-1/2 z-40 rounded-full border border-neutral-800 bg-neutral-950/90 px-3 py-1 text-[11px] text-neutral-500 transition-colors hover:border-rose-400/60 hover:text-rose-300"
+      className="fixed top-2 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2"
     >
-      {busy ? 'Ending…' : 'End game'}
-    </button>
+      <div className="flex gap-2">
+        {others.length > 0 && (
+          <button onClick={() => setPicking((p) => !p)} className={hostToolClass}>
+            Remove player
+          </button>
+        )}
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (!window.confirm('End this game for everyone and go back to the lobby? A game that is not finished does not count in the ranking.')) return
+            setBusy(true)
+            returnRoomToLobby(room.code).catch(() => setBusy(false))
+          }}
+          className={hostToolClass}
+        >
+          {busy ? 'Ending…' : 'End game'}
+        </button>
+      </div>
+      {picking && (
+        <ul className="w-56 max-h-64 overflow-y-auto rounded-2xl border border-neutral-800 bg-neutral-950/95 p-2 shadow-2xl backdrop-blur">
+          {others.map((p) => (
+            <li key={p.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
+              <span className="min-w-0 flex-1 truncate text-neutral-200">{p.nickname}</span>
+              <button onClick={() => remove(p.id, p.nickname)} className="text-xs text-rose-300 hover:text-rose-200">
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
