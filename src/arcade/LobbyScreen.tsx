@@ -80,8 +80,7 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
   const currentRoom = room
   const self = currentRoom.players.find((p) => p.id === selfId)
   const controls = hasHostControls(self)
-  const tooMany = currentRoom.players.length > game.maxPlayers
-  const allReady = currentRoom.players.length >= game.minPlayers && !tooMany && currentRoom.players.every((p) => p.ready || (controls && p.id === selfId))
+  const allReady = currentRoom.players.length >= game.minPlayers && currentRoom.players.every((p) => p.ready || (controls && p.id === selfId))
   const ModePicker = game.modePickerComponent
   const inviteUrl = `${window.location.origin}/room/${room.code}`
 
@@ -187,7 +186,6 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
 
         <GamePicker
           current={game}
-          playerCount={room.players.length}
           isHost={controls}
           onPick={(next) => {
             setStartError(null)
@@ -230,9 +228,7 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
             disabled={!allReady}
             className="w-full py-4 rounded-2xl bg-violet-500 hover:bg-violet-400 active:bg-violet-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-white font-semibold text-lg shadow-[0_8px_30px_-8px_rgba(167,139,250,0.6)]"
           >
-            {tooMany
-              ? `${game.name} takes up to ${game.maxPlayers} players`
-              : room.players.length < game.minPlayers
+            {room.players.length < game.minPlayers
               ? `Waiting for ${game.minPlayers - room.players.length} more player${
                   game.minPlayers - room.players.length === 1 ? '' : 's'
                 }`

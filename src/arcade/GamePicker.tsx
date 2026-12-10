@@ -5,12 +5,10 @@ import { useTruthOrDareEnabled } from '../shared/featureFlags'
 /** In the lobby: the host picks the next game, everyone else sees what was picked. */
 export default function GamePicker({
   current,
-  playerCount,
   isHost,
   onPick,
 }: {
   current: GameDefinition
-  playerCount: number
   isHost: boolean
   onPick: (game: GameDefinition) => void
 }) {
@@ -26,14 +24,13 @@ export default function GamePicker({
       {isHost && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {games.map((game) => {
-            const tooMany = playerCount > game.maxPlayers
             const noKeyboard = !!game.desktopOnly && isTouchOnly()
             const selected = game.id === current.id
             return (
               <button
                 key={game.id}
                 type="button"
-                disabled={tooMany || noKeyboard}
+                disabled={noKeyboard}
                 onClick={() => !selected && onPick(game)}
                 aria-pressed={selected}
                 className={`rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -43,11 +40,7 @@ export default function GamePicker({
                 }`}
               >
                 {game.name}
-                {(tooMany || game.desktopOnly) && (
-                  <span className="block text-[10px] font-normal text-neutral-500">
-                    {tooMany ? `Up to ${game.maxPlayers} players` : 'Computer only'}
-                  </span>
-                )}
+                {game.desktopOnly && <span className="block text-[10px] font-normal text-neutral-500">Computer only</span>}
               </button>
             )
           })}
