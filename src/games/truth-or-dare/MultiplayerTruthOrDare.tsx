@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { MultiplayerGameProps } from '../registry'
 import type { Player, Room } from '../../shared/types'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
+import SkipTurnButton from '../../arcade/SkipTurnButton'
 import { leaveRoom } from '../../shared/roomApi'
 import { pickPenalty, pickPrompt, promptsLeft, type PromptKind } from './prompts'
 import { endTruthOrDareGame, endTurn, rematchTruthOrDare, updateTurn } from './todApi'
@@ -276,6 +277,10 @@ function TurnScreen({
                 <p className="text-xs text-neutral-500 animate-pulse">Waiting for {name} to finish…</p>
               )}
             </>
+          )}
+
+          {isHost && active && !isMyTurn && (
+            <SkipTurnButton key={`${turn}:${phase}`} name={name} onSkip={done} disabled={busy} />
           )}
 
           {error && <p className="text-sm text-rose-400">{error}</p>}

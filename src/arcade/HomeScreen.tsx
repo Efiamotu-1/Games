@@ -61,7 +61,8 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom 
         </div>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {GAMES.filter((game) => !game.hidden).map((game) => (
+          {/* Games that are not built yet are only listed while developing, never on the live site. */}
+          {GAMES.filter((game) => !game.hidden && (game.available || import.meta.env.DEV)).map((game) => (
             <div
               key={game.id}
               className={`rounded-2xl border p-5 transition-all ${

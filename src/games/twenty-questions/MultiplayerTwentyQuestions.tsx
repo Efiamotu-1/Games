@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MultiplayerGameProps } from '../registry'
 import type { Player, Room } from '../../shared/types'
 import BackToLobbyButton from '../../arcade/BackToLobbyButton'
+import SkipTurnButton from '../../arcade/SkipTurnButton'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { leaveRoom } from '../../shared/roomApi'
 import { endTwentyQuestionsGame, nextRound, rematchTwentyQuestions, writeRound } from './twentyQApi'
@@ -189,6 +190,16 @@ function RoundScreen({
       return
     }
     write({ ...base, finalGuesses })
+  }
+
+  // Who the game is waiting on, if it has been waiting on them since the last move.
+  const waitingOn = phase === 'secret' ? thinker : phase === 'asking' ? (payload.pending ? thinker : asker) : null
+
+  /** The host moves past a player who isn't there: an asker loses their go, a thinker loses their round. */
+  function skipWaiting() {
+    if (!waitingOn) return
+    if (waitingOn.id === thinkerId) run(() => nextRound(roomCode, round, payload, mode))
+    else write({ ...payload, turn: payload.turn + 1 })
   }
 
   function giveUp() {
@@ -418,6 +429,15 @@ function RoundScreen({
                 <p className="text-xs text-neutral-500 animate-pulse">Waiting for the host to continue…</p>
               )}
             </>
+          )}
+
+          {isHost && waitingOn && waitingOn.id !== selfId && (
+            <SkipTurnButton
+              key={`${round}:${phase}:${payload.turn}:${payload.pending ? 'answer' : 'ask'}:${waitingOn.id}`}
+              name={waitingOn.nickname}
+              onSkip={skipWaiting}
+              disabled={busy}
+            />
           )}
 
           {error && <p className="text-sm text-rose-400">{error}</p>}
