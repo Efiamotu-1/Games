@@ -37,6 +37,23 @@ let attempt = 0
 let watchTimer: number | null = null
 let lastActivity = 0
 let aloneSince: number | null = null
+/** Player ids the host has muted, and this player's own id. Nobody hears a muted player, and they can't turn their mic on. */
+let hostMuted: ReadonlySet<string> = EMPTY
+let selfPlayerId: string | null = null
+
+function volumeFor(id: string): number {
+  return state.silenced.has(id) || hostMuted.has(id) ? 0 : 100
+}
+
+/** Tells the call who the host has muted. Call it whenever the room's players change. */
+export function applyHostMutes(mutedIds: string[], selfId: string) {
+  hostMuted = new Set(mutedIds)
+  selfPlayerId = selfId
+  remoteAudio.forEach((track, id) => track.setVolume(volumeFor(id)))
+  if (hostMuted.has(selfId) && state.micOn) {
+    void setMic(false).then(() => set({ error: 'The host has muted you.' }))
+  }
+}
 
 /**
  * Every minute spent in a call counts against the free allowance, even when nobody says anything. So a player is
@@ -124,7 +141,7 @@ function playRemote(user: IAgoraRTCRemoteUser) {
   if (!track) return
   const id = String(user.uid)
   remoteAudio.set(id, track)
-  track.setVolume(state.silenced.has(id) ? 0 : 100)
+  track.setVolume(volumeFor(id))
   track.play()
 }
 
@@ -200,6 +217,10 @@ export async function leaveVoice(): Promise<void> {
 /** Turns this player's microphone on or off. The browser asks for permission the first time. */
 export async function setMic(on: boolean): Promise<void> {
   if (!client || state.status !== 'on') return
+  if (on && selfPlayerId && hostMuted.has(selfPlayerId)) {
+    set({ error: 'The host has muted you.' })
+    return
+  }
   const agora = client
   try {
     if (on) {
@@ -229,8 +250,8 @@ export function silencePlayer(playerId: string, silence: boolean) {
   const silenced = new Set(state.silenced)
   if (silence) silenced.add(playerId)
   else silenced.delete(playerId)
-  remoteAudio.get(playerId)?.setVolume(silence ? 0 : 100)
   set({ silenced })
+  remoteAudio.get(playerId)?.setVolume(volumeFor(playerId))
 }
 
 // ---------------------------------------------------------------------------------------------------------------

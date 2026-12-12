@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Room } from '../shared/types'
-import { joinVoice, leaveVoice, setMic, silencePlayer, useVoice } from '../shared/voice'
+import { applyHostMutes, joinVoice, leaveVoice, setMic, silencePlayer, useVoice } from '../shared/voice'
 
 interface Props {
   room: Room
@@ -17,17 +17,24 @@ export default function VoicePanel({ room, selfId, compact = false }: Props) {
   const connected = here && voice.status === 'on'
   const connecting = here && voice.status === 'connecting'
 
+  const mutedKey = room.players.filter((p) => p.muted).map((p) => p.id).join(',')
+  useEffect(() => {
+    applyHostMutes(mutedKey ? mutedKey.split(',') : [], selfId)
+  }, [mutedKey, selfId])
+  const mutedByHost = !!room.players.find((p) => p.id === selfId)?.muted
+
   if (compact && !connected) return null
 
   const micButton = (
     <button
       onClick={() => setMic(!voice.micOn)}
+      disabled={mutedByHost}
       aria-label={voice.micOn ? 'Mute microphone' : 'Unmute microphone'}
       className={`flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold text-white shadow-lg ${
         voice.micOn ? 'bg-emerald-500 hover:bg-emerald-400' : 'bg-neutral-700 hover:bg-neutral-600'
       }`}
     >
-      {voice.micOn ? '🎙 Mic on' : '🔇 Muted'}
+      {mutedByHost ? '🔇 Muted by host' : voice.micOn ? '🎙 Mic on' : '🔇 Muted'}
     </button>
   )
 
@@ -65,6 +72,7 @@ export default function VoicePanel({ room, selfId, compact = false }: Props) {
                       {silenced ? 'Unmute' : 'Mute'}
                     </button>
                   )}
+                  {p.muted && <span className="text-xs text-rose-300/80">muted by host</span>}
                   {!inCall && <span className="text-xs text-neutral-600">not in call</span>}
                 </li>
               )

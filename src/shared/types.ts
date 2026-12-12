@@ -6,7 +6,7 @@ export interface Player {
   /** Has the host's controls too, so the room isn't stuck when the host is away. */
   isCoHost?: boolean
   ready: boolean
-  /** The host has muted them: they can read the room chat but not post. */
+  /** The host has muted their voice in the call. */
   muted?: boolean
   /** Joined after the game started and is not taking part yet. */
   waiting?: boolean

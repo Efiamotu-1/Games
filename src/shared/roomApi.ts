@@ -252,7 +252,7 @@ export async function removePlayer(roomCode: string, playerId: string): Promise<
   await touchRoom(roomCode)
 }
 
-/** The host mutes or unmutes someone in the room chat. Needs schema_mute.sql. */
+/** The host mutes or unmutes someone's voice in the call. Needs schema_mute.sql. */
 export async function setPlayerMuted(roomCode: string, playerId: string, muted: boolean): Promise<void> {
   const { error } = await supabase.from('room_players').update({ muted }).eq('id', playerId)
   if (error) throw error

@@ -104,7 +104,7 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
     try {
       await setPlayerMuted(currentRoom.code, playerId, muted)
     } catch {
-      setStartError('Could not change chat mute. Has schema_mute.sql been run?')
+      setStartError('Could not change voice mute. Has schema_mute.sql been run?')
     }
   }
 
@@ -178,11 +178,11 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
                   <span className={`text-xs font-medium ${p.ready ? 'text-emerald-400' : 'text-neutral-500'}`}>
                     {p.ready ? 'Ready' : 'Not ready'}
                   </span>
-                  {p.muted && <span className="text-xs text-rose-300/80">Muted</span>}
+                  {p.muted && <span className="text-xs text-rose-300/80">🔇 Muted</span>}
                   {controls && p.id !== selfId && (
                     <button
                       onClick={() => toggleMute(p.id, !p.muted)}
-                      aria-label={`${p.muted ? 'Unmute' : 'Mute'} ${p.nickname} in chat`}
+                      aria-label={`${p.muted ? 'Unmute' : 'Mute'} ${p.nickname}`}
                       className="rounded-lg border border-neutral-700 px-2.5 py-1 text-xs text-neutral-400 transition-colors hover:border-amber-400/60 hover:text-amber-300"
                     >
                       {p.muted ? 'Unmute' : 'Mute'}

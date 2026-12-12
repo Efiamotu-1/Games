@@ -217,7 +217,7 @@ function HostTools({ room, selfId }: { room: Room; selfId: string }) {
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
               <span className="min-w-0 flex-1 truncate text-neutral-200">{p.nickname}</span>
               <button
-                onClick={() => setPlayerMuted(room.code, p.id, !p.muted).catch(() => window.alert('Could not change chat mute. Try again.'))}
+                onClick={() => setPlayerMuted(room.code, p.id, !p.muted).catch(() => window.alert('Could not change voice mute. Try again.'))}
                 className="text-xs text-amber-300 hover:text-amber-200"
               >
                 {p.muted ? 'Unmute' : 'Mute'}
