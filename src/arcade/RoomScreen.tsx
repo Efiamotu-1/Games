@@ -11,7 +11,7 @@ import SoundButton from './SoundButton'
 import { useRoom } from '../shared/useRoom'
 import { useRoomUpkeep } from '../shared/useRoomUpkeep'
 import { getOrCreatePlayerId, isOwnRoom } from '../shared/identity'
-import { claimHost, makeHost, removePlayer, returnRoomToLobby, sitOut } from '../shared/roomApi'
+import { claimHost, makeHost, removePlayer, returnRoomToLobby, setPlayerMuted, sitOut } from '../shared/roomApi'
 import { leaveVoice } from '../shared/voice'
 import { isTouchOnly } from '../shared/touch'
 import type { Room } from '../shared/types'
@@ -195,7 +195,7 @@ function HostTools({ room, selfId }: { room: Room; selfId: string }) {
       <div className="flex gap-2">
         {others.length > 0 && (
           <button onClick={() => setPicking((p) => !p)} className={hostToolClass}>
-            Remove player
+            Players
           </button>
         )}
         <button
@@ -216,6 +216,12 @@ function HostTools({ room, selfId }: { room: Room; selfId: string }) {
             <li key={p.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
               <span className="min-w-0 flex-1 truncate text-neutral-200">{p.nickname}</span>
+              <button
+                onClick={() => setPlayerMuted(room.code, p.id, !p.muted).catch(() => window.alert('Could not change chat mute. Try again.'))}
+                className="text-xs text-amber-300 hover:text-amber-200"
+              >
+                {p.muted ? 'Unmute' : 'Mute'}
+              </button>
               <button onClick={() => remove(p.id, p.nickname)} className="text-xs text-rose-300 hover:text-rose-200">
                 Remove
               </button>

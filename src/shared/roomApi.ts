@@ -35,6 +35,8 @@ interface PlayerRow {
   ready: boolean
   /** Added by schema_late_join.sql. */
   waiting?: boolean
+  /** Added by schema_mute.sql. */
+  muted?: boolean
   /** Added by schema_ranking.sql. */
   device_id?: string | null
   /** Added by schema_player_email.sql. */
@@ -49,6 +51,7 @@ function playerFromRow(row: PlayerRow): Player {
     isHost: row.is_host,
     ready: row.ready,
     waiting: row.waiting ?? false,
+    muted: row.muted ?? false,
     deviceId: row.device_id ?? undefined,
     emailKey: row.email_key ?? undefined,
   }
@@ -245,9 +248,22 @@ export async function leaveRoom(playerId: string): Promise<void> {
 /** The host takes someone out of the room, in the lobby or in the middle of a game. */
 export async function removePlayer(roomCode: string, playerId: string): Promise<void> {
   await leaveRoom(playerId)
-  // Realtime doesn't reliably announce deletions to a filtered subscription, so touch the room: that tells every
-  // device, including the removed one, to reload the player list. The room is written back with the status it
-  // already has, so a game under way carries on.
+  // Realtime doesn't reliably announce deletions to a filtered subscription, so touch the room.
+  await touchRoom(roomCode)
+}
+
+/** The host mutes or unmutes someone in the room chat. Needs schema_mute.sql. */
+export async function setPlayerMuted(roomCode: string, playerId: string, muted: boolean): Promise<void> {
+  const { error } = await supabase.from('room_players').update({ muted }).eq('id', playerId)
+  if (error) throw error
+  await touchRoom(roomCode)
+}
+
+/**
+ * Tells every device to reload the player list. The room is written back with the status it already has, so a game
+ * under way carries on.
+ */
+async function touchRoom(roomCode: string): Promise<void> {
   const { data, error: readError } = await supabase.from('rooms').select('status').eq('code', roomCode).maybeSingle()
   if (readError) throw readError
   if (!data) return

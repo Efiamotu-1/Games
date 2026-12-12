@@ -25,7 +25,7 @@ export default function RoomChat({ room, selfId }: { room: Room; selfId: string 
 
   async function send() {
     const body = text.trim()
-    if (!body || !self) return
+    if (!body || !self || self.muted) return
     const reply = replyTo
     setText('')
     setReplyTo(null)
@@ -155,6 +155,11 @@ export default function RoomChat({ room, selfId }: { room: Room; selfId: string 
               ))}
             </div>
           )}
+          {self?.muted && (
+            <p className="mx-3 mt-2 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              The host has muted you. You can read the chat but not post.
+            </p>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -181,12 +186,13 @@ export default function RoomChat({ room, selfId }: { room: Room; selfId: string 
                 else stopTyping()
               }}
               maxLength={300}
-              placeholder="Message the room…"
+              disabled={!!self?.muted}
+              placeholder={self?.muted ? 'You are muted' : 'Message the room…'}
               className="flex-1 min-w-0 rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-violet-400"
             />
             <button
               type="submit"
-              disabled={!text.trim()}
+              disabled={!text.trim() || !!self?.muted}
               className="px-4 rounded-xl bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-sm font-semibold text-white"
             >
               Send

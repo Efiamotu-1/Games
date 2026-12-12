@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../games/registry'
 import { getOrCreatePlayerId, savePlayerId, clearPlayerId, newPlayerId, rememberOwnRoom } from '../shared/identity'
-import { changeRoomGame, createRoomOnServer, joinRoomOnServer, leaveRoom, removePlayer, saveEmail, setPlayerReady, setRoomMode } from '../shared/roomApi'
+import { changeRoomGame, createRoomOnServer, joinRoomOnServer, leaveRoom, removePlayer, saveEmail, setPlayerMuted, setPlayerReady, setRoomMode } from '../shared/roomApi'
 import { looksLikeEmail, rememberedEmail } from '../shared/email'
 import PlayerEmail from './PlayerEmail'
 import type { Room } from '../shared/types'
@@ -99,6 +99,15 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
     }
   }
 
+  async function toggleMute(playerId: string, muted: boolean) {
+    setStartError(null)
+    try {
+      await setPlayerMuted(currentRoom.code, playerId, muted)
+    } catch {
+      setStartError('Could not change chat mute. Has schema_mute.sql been run?')
+    }
+  }
+
   async function startGame() {
     // A double tap must not start the game twice: each start would deal different letters.
     if (starting.current) return
@@ -169,6 +178,16 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
                   <span className={`text-xs font-medium ${p.ready ? 'text-emerald-400' : 'text-neutral-500'}`}>
                     {p.ready ? 'Ready' : 'Not ready'}
                   </span>
+                  {p.muted && <span className="text-xs text-rose-300/80">Muted</span>}
+                  {controls && p.id !== selfId && (
+                    <button
+                      onClick={() => toggleMute(p.id, !p.muted)}
+                      aria-label={`${p.muted ? 'Unmute' : 'Mute'} ${p.nickname} in chat`}
+                      className="rounded-lg border border-neutral-700 px-2.5 py-1 text-xs text-neutral-400 transition-colors hover:border-amber-400/60 hover:text-amber-300"
+                    >
+                      {p.muted ? 'Unmute' : 'Mute'}
+                    </button>
+                  )}
                   {controls && p.id !== selfId && (
                     <button
                       onClick={() => remove(p.id, p.nickname)}
