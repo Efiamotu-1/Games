@@ -15,17 +15,7 @@ export default function MemoryModePicker({ mode, onChange, disabled }: ModePicke
 
   return (
     <div className="space-y-5">
-      <div className="space-y-2">
-        <p className="text-xs uppercase tracking-wide text-neutral-500">Remember</p>
-        <div className="grid grid-cols-2 gap-2">
-          {KINDS.map((k) => (
-            <button key={k.id} type="button" disabled={disabled} onClick={() => update({ kind: k.id })} className={button(current.kind === k.id)}>
-              {k.label}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-neutral-500">{KINDS.find((k) => k.id === current.kind)?.description}</p>
-      </div>
+      <p className="text-xs text-neutral-500">{KINDS[0].description}</p>
       <div className="space-y-2">
         <p className="text-xs uppercase tracking-wide text-neutral-500">Lives</p>
         <div className="grid grid-cols-3 gap-2">

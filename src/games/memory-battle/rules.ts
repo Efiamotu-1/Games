@@ -3,7 +3,6 @@ import { seededRandom } from '../../shared/random'
 export type Kind = 'tiles' | 'numbers'
 export const KINDS: { id: Kind; label: string; description: string }[] = [
   { id: 'tiles', label: 'Tiles', description: 'Watch the tiles light up, then tap them in the same order.' },
-  { id: 'numbers', label: 'Numbers', description: 'A number flashes up. Type it back once it has gone.' },
 ]
 export const LIVES_OPTIONS = [1, 2, 3] as const
 
@@ -16,7 +15,8 @@ export const DEFAULT_MEMORY_MODE: MemoryMode = { kind: 'tiles', lives: 3 }
 
 export function toMemoryMode(mode: Record<string, unknown>): MemoryMode {
   return {
-    kind: mode.kind === 'numbers' ? 'numbers' : 'tiles',
+    // Only tiles are on offer. A room that still has 'numbers' saved from before plays tiles.
+    kind: 'tiles',
     lives: (LIVES_OPTIONS as readonly number[]).includes(mode.lives as number) ? (mode.lives as number) : DEFAULT_MEMORY_MODE.lives,
   }
 }
