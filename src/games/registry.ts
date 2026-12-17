@@ -45,6 +45,11 @@ import MultiplayerMemory from './memory-battle/MultiplayerMemory'
 import MemoryModePicker from './memory-battle/MemoryModePicker'
 import { newMemoryPayload, startMemoryBattle, type MemoryPayload } from './memory-battle/memoryApi'
 import { DEFAULT_MEMORY_MODE } from './memory-battle/rules'
+import NumberHuntSolo from './number-hunt/NumberHuntSolo'
+import MultiplayerNumberHunt from './number-hunt/MultiplayerNumberHunt'
+import HuntModePicker from './number-hunt/HuntModePicker'
+import { newHuntPayload, startNumberHunt, type HuntPayload } from './number-hunt/huntApi'
+import { DEFAULT_HUNT_MODE } from './number-hunt/rules'
 import MultiplayerLiars from './liars-challenge/MultiplayerLiars'
 import LiarsModePicker from './liars-challenge/LiarsModePicker'
 import { startLiars } from './liars-challenge/liarsApi'
@@ -295,6 +300,20 @@ export const GAMES: GameDefinition[] = [
     startGame: (code, payload) => startMemoryBattle(code, payload as MemoryPayload),
     defaultMode: { ...DEFAULT_MEMORY_MODE },
     modePickerComponent: MemoryModePicker,
+  },
+  {
+    id: 'number-hunt',
+    name: 'Number Hunt',
+    tagline: 'Tap 1 to 25 in order on a board of scrambled colours. A test of speed and eyes: the furthest, then the fastest, wins.',
+    minPlayers: 2,
+    available: true,
+    supportsSolo: true,
+    soloComponent: NumberHuntSolo,
+    multiplayerComponent: MultiplayerNumberHunt,
+    getStartPayload: newHuntPayload,
+    startGame: (code, payload) => startNumberHunt(code, payload as HuntPayload),
+    defaultMode: { ...DEFAULT_HUNT_MODE },
+    modePickerComponent: HuntModePicker,
   },
   {
     id: 'imposter',
