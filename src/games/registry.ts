@@ -50,6 +50,11 @@ import MultiplayerNumberHunt from './number-hunt/MultiplayerNumberHunt'
 import HuntModePicker from './number-hunt/HuntModePicker'
 import { newHuntPayload, startNumberHunt, type HuntPayload } from './number-hunt/huntApi'
 import { DEFAULT_HUNT_MODE } from './number-hunt/rules'
+import { MultiplayerOddOneOut, OddOneOutSolo, OddModePicker } from './odd-one-out'
+import { DEFAULT_ODD_MODE } from './odd-one-out/rules'
+import { MultiplayerColourClash, ColourClashSolo, ClashModePicker } from './colour-clash'
+import { DEFAULT_CLASH_MODE } from './colour-clash/rules'
+import { newTimedPayload, startTimedRun, type TimedPayload } from './timed-run/runApi'
 import MultiplayerLiars from './liars-challenge/MultiplayerLiars'
 import LiarsModePicker from './liars-challenge/LiarsModePicker'
 import { startLiars } from './liars-challenge/liarsApi'
@@ -314,6 +319,34 @@ export const GAMES: GameDefinition[] = [
     startGame: (code, payload) => startNumberHunt(code, payload as HuntPayload),
     defaultMode: { ...DEFAULT_HUNT_MODE },
     modePickerComponent: HuntModePicker,
+  },
+  {
+    id: 'odd-one-out',
+    name: 'Odd One Out',
+    tagline: 'Spot the cell that is different in a grid of near-identical ones. Every puzzle is harder than the last.',
+    minPlayers: 2,
+    available: true,
+    supportsSolo: true,
+    soloComponent: OddOneOutSolo,
+    multiplayerComponent: MultiplayerOddOneOut,
+    getStartPayload: newTimedPayload,
+    startGame: (code, payload) => startTimedRun(code, payload as TimedPayload),
+    defaultMode: { ...DEFAULT_ODD_MODE },
+    modePickerComponent: OddModePicker,
+  },
+  {
+    id: 'colour-clash',
+    name: 'Colour Clash',
+    tagline: 'A colour name written in the wrong colour. Tap the ink, not the word, and let your brain fight you.',
+    minPlayers: 2,
+    available: true,
+    supportsSolo: true,
+    soloComponent: ColourClashSolo,
+    multiplayerComponent: MultiplayerColourClash,
+    getStartPayload: newTimedPayload,
+    startGame: (code, payload) => startTimedRun(code, payload as TimedPayload),
+    defaultMode: { ...DEFAULT_CLASH_MODE },
+    modePickerComponent: ClashModePicker,
   },
   {
     id: 'imposter',
