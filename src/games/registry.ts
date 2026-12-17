@@ -55,6 +55,12 @@ import { DEFAULT_ODD_MODE } from './odd-one-out/rules'
 import { MultiplayerColourClash, ColourClashSolo, ClashModePicker } from './colour-clash'
 import { DEFAULT_CLASH_MODE } from './colour-clash/rules'
 import { newTimedPayload, startTimedRun, type TimedPayload } from './timed-run/runApi'
+import { MultiplayerMathChain, MathChainSolo, MathModePicker } from './math-chain'
+import { DEFAULT_MATH_MODE } from './math-chain/rules'
+import { MultiplayerFlagRush, FlagRushSolo, FlagModePicker } from './flag-rush'
+import { DEFAULT_FLAG_MODE } from './flag-rush/rules'
+import { MultiplayerMostLikelyTo, MostLikelyToModePicker, DEFAULT_MLT_MODE } from './most-likely-to'
+import { MultiplayerWouldYouRather, WouldYouRatherModePicker, DEFAULT_WYR_MODE } from './would-you-rather'
 import MultiplayerLiars from './liars-challenge/MultiplayerLiars'
 import LiarsModePicker from './liars-challenge/LiarsModePicker'
 import { startLiars } from './liars-challenge/liarsApi'
@@ -349,6 +355,34 @@ export const GAMES: GameDefinition[] = [
     modePickerComponent: ClashModePicker,
   },
   {
+    id: 'math-chain',
+    name: 'Math Chain',
+    tagline: 'Start from a number and run through a chain of sums in your head. Type the answer before the clock runs out.',
+    minPlayers: 2,
+    available: true,
+    supportsSolo: true,
+    soloComponent: MathChainSolo,
+    multiplayerComponent: MultiplayerMathChain,
+    getStartPayload: newTimedPayload,
+    startGame: (code, payload) => startTimedRun(code, payload as TimedPayload),
+    defaultMode: { ...DEFAULT_MATH_MODE },
+    modePickerComponent: MathModePicker,
+  },
+  {
+    id: 'flag-rush',
+    name: 'Flag Rush',
+    tagline: 'Name the flag or the capital from four choices, as fast as you can.',
+    minPlayers: 2,
+    available: true,
+    supportsSolo: true,
+    soloComponent: FlagRushSolo,
+    multiplayerComponent: MultiplayerFlagRush,
+    getStartPayload: newTimedPayload,
+    startGame: (code, payload) => startTimedRun(code, payload as TimedPayload),
+    defaultMode: { ...DEFAULT_FLAG_MODE },
+    modePickerComponent: FlagModePicker,
+  },
+  {
     id: 'imposter',
     name: 'Imposter',
     tagline: 'Everyone gets a secret word except one player.',
@@ -408,30 +442,30 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'most-likely-to',
     name: 'Most Likely To',
-    tagline: 'A prompt like "Who is most likely to be late to their own wedding?" Everyone secretly votes for a friend, then the room argues about the result.',
+    tagline: 'A prompt like "Who is most likely to be late to their own wedding?" Everyone secretly votes for a friend, then the votes are revealed.',
     minPlayers: 3,
-    available: false,
+    available: true,
     supportsSolo: false,
     soloComponent: null,
-    multiplayerComponent: null,
-    getStartPayload: null,
-    startGame: null,
-    defaultMode: {},
-    modePickerComponent: null,
+    multiplayerComponent: MultiplayerMostLikelyTo,
+    getStartPayload: newTimedPayload,
+    startGame: (code, payload) => startTimedRun(code, payload as TimedPayload),
+    defaultMode: { ...DEFAULT_MLT_MODE },
+    modePickerComponent: MostLikelyToModePicker,
   },
   {
     id: 'would-you-rather',
     name: 'Would You Rather',
     tagline: 'Two impossible choices, one vote each. Find out who thinks like you, and defend your answer to the group.',
     minPlayers: 2,
-    available: false,
+    available: true,
     supportsSolo: false,
     soloComponent: null,
-    multiplayerComponent: null,
-    getStartPayload: null,
-    startGame: null,
-    defaultMode: {},
-    modePickerComponent: null,
+    multiplayerComponent: MultiplayerWouldYouRather,
+    getStartPayload: newTimedPayload,
+    startGame: (code, payload) => startTimedRun(code, payload as TimedPayload),
+    defaultMode: { ...DEFAULT_WYR_MODE },
+    modePickerComponent: WouldYouRatherModePicker,
   },
   {
     id: 'who-knows-me-best',
