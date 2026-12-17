@@ -11,7 +11,7 @@ import type { MultiplayerGameProps } from '../registry'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
 import HuntBoard from './HuntBoard'
 import { fetchOwnRun, finishNumberHunt, isHuntPayload, isRunFor, newHuntPayload, saveRun, startNumberHunt } from './huntApi'
-import { NEW_RUN, TILE_TOTAL, roundMs, runScore, seconds, toHuntMode, type HuntRun } from './rules'
+import { NEW_RUN, roundMs, runScore, seconds, toHuntMode, type HuntRun } from './rules'
 
 /** After time is up, how long the others' final results get to arrive before the game closes without them. */
 const GRACE_MS = 6000
@@ -28,7 +28,7 @@ export default function MultiplayerNumberHunt({ room, selfId, onExit }: Multipla
     )
   }
   if (room.status !== 'finished' && isCountingDown(room.startedAt)) {
-    return <RaceCountdown startedAt={room.startedAt} label="Number Hunt" hint="Find 1 to 25, in order" onDone={() => forceTick((n) => n + 1)} />
+    return <RaceCountdown startedAt={room.startedAt} label="Number Hunt" hint={`Find 1 to ${toHuntMode(room.mode).size}, in order`} onDone={() => forceTick((n) => n + 1)} />
   }
   // The start time is part of the key, so "Play again" with the same seed would still be a fresh game.
   return <Match key={`${payload.seed}:${room.startedAt}`} room={room} seed={payload.seed} startedAt={room.startedAt} selfId={selfId} onExit={onExit} />
@@ -133,7 +133,7 @@ function Match({ room, seed, startedAt, selfId, onExit }: MultiplayerGameProps &
           <p className="text-center text-neutral-400 animate-pulse">Loading…</p>
         ) : mine.done ? (
           <p className="text-center text-lg">
-            {mine.found >= TILE_TOTAL ? `You found all 25 in ${seconds(mine.timeMs)}s.` : `You found ${mine.found} of 25.`}{' '}
+            {mine.found >= mode.size ? `You found all ${mode.size} in ${seconds(mine.timeMs)}s.` : `You found ${mine.found} of ${mode.size}.`}{' '}
             <span className="text-neutral-400">Waiting for the others…</span>
           </p>
         ) : null}
@@ -144,7 +144,7 @@ function Match({ room, seed, startedAt, selfId, onExit }: MultiplayerGameProps &
 
         {error && <p className="text-center text-sm text-rose-400">{error}</p>}
 
-        <Standings rows={rows} selfId={selfId} finished={finished} />
+        <Standings rows={rows} selfId={selfId} finished={finished} size={mode.size} />
 
         {finished && <Actions room={room} selfId={selfId} isHost={isHost} onLeave={leave} />}
       </main>
@@ -152,7 +152,7 @@ function Match({ room, seed, startedAt, selfId, onExit }: MultiplayerGameProps &
   )
 }
 
-function Standings({ rows, selfId, finished }: { rows: { player: Room['players'][number]; run: HuntRun }[]; selfId: string; finished: boolean }) {
+function Standings({ rows, selfId, finished, size }: { rows: { player: Room['players'][number]; run: HuntRun }[]; selfId: string; finished: boolean; size: number }) {
   return (
     <div className="space-y-2">
       {rows.map(({ player, run }, i) => (
@@ -165,10 +165,10 @@ function Standings({ rows, selfId, finished }: { rows: { player: Room['players']
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: player.color }} />
             <span className="min-w-0 flex-1 truncate font-medium">{player.nickname}</span>
             {run.found > 0 && (finished || run.done) && <span className="text-xs text-neutral-500 tabular-nums">{seconds(run.timeMs)}s</span>}
-            <span className="tabular-nums text-neutral-300">{run.found} / {TILE_TOTAL}</span>
+            <span className="tabular-nums text-neutral-300">{run.found} / {size}</span>
           </div>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-neutral-800">
-            <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${(run.found / TILE_TOTAL) * 100}%`, backgroundColor: player.color }} />
+            <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${(run.found / size) * 100}%`, backgroundColor: player.color }} />
           </div>
         </div>
       ))}

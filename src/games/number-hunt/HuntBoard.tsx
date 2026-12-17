@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { serverNow } from '../../shared/serverTime'
 import { useNow } from '../../shared/useNow'
-import { TILE_TOTAL, WRONG_TAP_FREEZE_MS, gridFor, roundMs, tileColor, type HuntMode, type HuntRun } from './rules'
+import { WRONG_TAP_FREEZE_MS, columnsFor, gridFor, roundMs, tileColor, type HuntMode, type HuntRun } from './rules'
 
 interface Props {
   seed: number
@@ -13,13 +13,13 @@ interface Props {
   clock?: () => number
   /** After every correct or wrong tap. */
   onProgress: (run: HuntRun) => void
-  /** Once, when all 25 are found or time runs out. */
+  /** Once, when all numbers are found or time runs out. */
   onDone: (run: HuntRun) => void
 }
 
-/** The grid itself: tap 1 to 25 in order against the clock. */
+/** The grid itself: tap 1 to N in order against the clock. */
 export default function HuntBoard({ seed, startedAt, mode, initial, clock = serverNow, onProgress, onDone }: Props) {
-  const grid = useMemo(() => gridFor(seed), [seed])
+  const grid = useMemo(() => gridFor(seed, mode.size), [seed, mode.size])
   const [run, setRun] = useState(initial)
   const [wrong, setWrong] = useState<number | null>(null)
   const frozenUntil = useRef(0)
@@ -28,7 +28,7 @@ export default function HuntBoard({ seed, startedAt, mode, initial, clock = serv
   const total = roundMs(mode)
   const left = Math.max(0, startedAt + total - now)
   const timeUp = left <= 0
-  const allFound = run.found >= TILE_TOTAL
+  const allFound = run.found >= mode.size
   const over = timeUp || allFound
 
   useEffect(() => {
@@ -67,7 +67,7 @@ export default function HuntBoard({ seed, startedAt, mode, initial, clock = serv
         {mode.seconds === 0 ? (
           <>
             <p className="text-xs font-semibold uppercase tracking-widest text-amber-300/90">Find</p>
-            <p className="text-6xl font-bold tabular-nums">{Math.min(run.found + 1, TILE_TOTAL)}</p>
+            <p className="text-6xl font-bold tabular-nums">{Math.min(run.found + 1, mode.size)}</p>
           </>
         ) : (
           <>
@@ -78,12 +78,12 @@ export default function HuntBoard({ seed, startedAt, mode, initial, clock = serv
         <div className="mx-auto h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-neutral-800">
           <div
             className="h-full rounded-full bg-amber-400 transition-[width] duration-100 ease-linear"
-            style={{ width: `${mode.seconds === 0 ? (run.found / TILE_TOTAL) * 100 : (left / total) * 100}%` }}
+            style={{ width: `${mode.seconds === 0 ? (run.found / mode.size) * 100 : (left / total) * 100}%` }}
           />
         </div>
       </div>
 
-      <div className={`grid grid-cols-5 gap-2 rounded-2xl border border-neutral-800 bg-neutral-950/70 p-2.5 ${frozen ? 'animate-pulse' : ''}`}>
+      <div style={{ gridTemplateColumns: `repeat(${columnsFor(mode.size)}, minmax(0, 1fr))` }} className={`grid gap-2 rounded-2xl border border-neutral-800 bg-neutral-950/70 p-2.5 ${frozen ? 'animate-pulse' : ''}`}>
         {grid.map((n, i) => {
           const done = n <= run.found
           return (
@@ -96,10 +96,10 @@ export default function HuntBoard({ seed, startedAt, mode, initial, clock = serv
                 e.preventDefault()
                 tap(n)
               }}
-              className={`aspect-square rounded-xl text-2xl font-bold text-white shadow-md transition-all sm:text-3xl ${
+              className={`aspect-square rounded-xl font-bold text-white shadow-md transition-all ${mode.size > 25 ? 'text-lg sm:text-2xl' : 'text-2xl sm:text-3xl'} ${
                 done ? 'scale-90 opacity-15' : wrong === n ? 'ring-4 ring-white' : 'active:scale-95'
               }`}
-              style={{ backgroundColor: tileColor(i), textShadow: '0 1px 2px rgba(0,0,0,0.4)' }}
+              style={{ backgroundColor: tileColor(i, mode.size), textShadow: '0 1px 2px rgba(0,0,0,0.4)' }}
             >
               {n}
             </button>
@@ -108,7 +108,7 @@ export default function HuntBoard({ seed, startedAt, mode, initial, clock = serv
       </div>
 
       <p className="text-center text-xs font-semibold uppercase tracking-widest text-neutral-500">
-        {frozen ? 'Wrong number!' : 'Find 1 to 25, in order'}
+        {frozen ? 'Wrong number!' : `Find 1 to ${mode.size}, in order`}
       </p>
     </div>
   )

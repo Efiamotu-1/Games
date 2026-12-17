@@ -3,9 +3,9 @@ import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
 import HuntBoard from './HuntBoard'
 import HuntModePicker from './HuntModePicker'
 import { newSeed } from './huntApi'
-import { DEFAULT_HUNT_MODE, NEW_RUN, TILE_TOTAL, seconds, toHuntMode, type HuntMode, type HuntRun } from './rules'
+import { DEFAULT_HUNT_MODE, NEW_RUN, seconds, toHuntMode, type HuntMode, type HuntRun } from './rules'
 
-const bestKey = (mode: HuntMode) => `party-arcade-hunt-best-${mode.seconds}`
+const bestKey = (mode: HuntMode) => `party-arcade-hunt-best-${mode.size}-${mode.seconds}`
 
 interface Best {
   found: number
@@ -22,7 +22,7 @@ function loadBest(mode: HuntMode): Best | null {
 }
 
 const better = (a: Best, b: Best | null) => !b || a.found > b.found || (a.found === b.found && a.timeMs < b.timeMs)
-const describe = (b: { found: number; timeMs: number }) => (b.found >= TILE_TOTAL ? `all 25 in ${seconds(b.timeMs)}s` : `${b.found} of 25`)
+const describe = (b: { found: number; timeMs: number }, size: number) => (b.found >= size ? `all ${size} in ${seconds(b.timeMs)}s` : `${b.found} of ${size}`)
 
 export default function NumberHuntSolo({ onExit }: { onExit: () => void }) {
   const [mode, setMode] = useState(DEFAULT_HUNT_MODE)
@@ -52,7 +52,7 @@ export default function NumberHuntSolo({ onExit }: { onExit: () => void }) {
   }
 
   if (game && !result && isCountingDown(game.startedAt, Date.now)) {
-    return <RaceCountdown startedAt={game.startedAt} now={Date.now} label="Number Hunt" hint="Find 1 to 25, in order" onDone={() => tick((n) => n + 1)} />
+    return <RaceCountdown startedAt={game.startedAt} now={Date.now} label="Number Hunt" hint={`Find 1 to ${mode.size}, in order`} onDone={() => tick((n) => n + 1)} />
   }
 
   return (
@@ -68,7 +68,7 @@ export default function NumberHuntSolo({ onExit }: { onExit: () => void }) {
         {!game && (
           <>
             <HuntModePicker mode={{ ...mode }} onChange={(m) => setMode(toHuntMode(m))} disabled={false} />
-            {best && <p className="text-center text-sm text-neutral-400">Your best: {describe(best)}</p>}
+            {best && <p className="text-center text-sm text-neutral-400">Your best: {describe(best, mode.size)}</p>}
             <button onClick={start} className="w-full rounded-2xl bg-violet-500 py-3 font-semibold text-white hover:bg-violet-400">
               Start
             </button>
@@ -81,8 +81,8 @@ export default function NumberHuntSolo({ onExit }: { onExit: () => void }) {
 
         {result && (
           <div className="space-y-4 text-center animate-pop-in">
-            <p className="text-sm uppercase tracking-widest text-neutral-500">{record ? 'New best!' : result.found >= TILE_TOTAL ? 'All found!' : "Time's up"}</p>
-            <h1 className="text-3xl font-semibold">{describe(result)}</h1>
+            <p className="text-sm uppercase tracking-widest text-neutral-500">{record ? 'New best!' : result.found >= mode.size ? 'All found!' : "Time's up"}</p>
+            <h1 className="text-3xl font-semibold">{describe(result, mode.size)}</h1>
             {result.mistakes > 0 && <p className="text-sm text-neutral-400">{result.mistakes} wrong tap{result.mistakes === 1 ? '' : 's'}</p>}
             <div className="flex gap-3">
               <button onClick={start} className="flex-1 rounded-2xl bg-violet-500 py-3 font-semibold text-white hover:bg-violet-400">
