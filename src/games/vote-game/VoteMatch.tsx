@@ -10,6 +10,7 @@ import { useRaceProgress } from '../../shared/useRaceProgress'
 import type { MultiplayerGameProps } from '../registry'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
 import { finishTimedRun, isTimedPayload, type TimedPayload } from '../timed-run/runApi'
+import { DEFAULT_ACCENT, sanitizeVibe, type Layout, type Vibe } from '../../shared/vibe'
 import { startVoteGame, type VoteKind } from './themeApi'
 import { fetchOwnVotes, saveVotes, votesFrom, type Votes } from './voteApi'
 
@@ -83,6 +84,10 @@ export default function makeVoteMatch<P>(config: Config<P>) {
       const themed = parsePrompts(payload.prompts).slice(0, mode.rounds)
       return themed.length >= mode.rounds ? themed : [...themed, ...promptsFor(seed, mode.rounds)].slice(0, mode.rounds)
     }, [payload.prompts, seed, mode.rounds])
+
+    // How the screen looks for the theme. Without one (or if it can't be used) the normal look stays.
+    const vibe = useMemo(() => sanitizeVibe(payload.vibe), [payload.vibe])
+    const accent = vibe?.accent ?? DEFAULT_ACCENT
 
     const voteMs = mode.seconds * 1000
     const roundMs = voteMs + REVEAL_MS
@@ -179,9 +184,16 @@ export default function makeVoteMatch<P>(config: Config<P>) {
     const secondsLeft = Math.max(0, Math.ceil((voteMs - within) / 1000))
 
     return (
-      <div className="min-h-screen flex flex-col items-center px-4 py-8">
-        <header className="w-full max-w-md flex items-center justify-between mb-6">
-          <p className="text-sm font-semibold tracking-tight">{title}</p>
+      <div
+        className="relative min-h-screen flex flex-col items-center overflow-hidden px-4 py-8"
+        style={vibe ? { background: `linear-gradient(160deg, ${vibe.bg1}, ${vibe.bg2})` } : undefined}
+      >
+        {vibe && <FloatingEmoji emoji={vibe.emoji} />}
+        <header className="relative w-full max-w-md flex items-center justify-between mb-6">
+          <p className="text-sm font-semibold tracking-tight">
+            {vibe && <span className="mr-1.5">{vibe.emoji[0]}</span>}
+            {title}
+          </p>
           {!finished && (
             <button onClick={leave} className="text-sm text-neutral-500 hover:text-neutral-300">
               ← Leave
@@ -189,7 +201,7 @@ export default function makeVoteMatch<P>(config: Config<P>) {
           )}
         </header>
 
-        <main className="w-full max-w-md space-y-6 pb-24">
+        <main className="relative w-full max-w-md space-y-6 pb-24">
           {over ? (
             <Final
               rows={rows}
@@ -202,7 +214,7 @@ export default function makeVoteMatch<P>(config: Config<P>) {
               <div className="text-center space-y-1">
                 <p className="text-xs uppercase tracking-widest text-neutral-500">
                   Round {index + 1} of {mode.rounds}
-                  {payload.theme && !payload.themeFailed && <span className="text-violet-300"> · {payload.theme}</span>}
+                  {payload.theme && !payload.themeFailed && <span style={{ color: accent }}> · {payload.theme}</span>}
                 </p>
                 {payload.themeFailed && index === 0 && (
                   <p className="text-xs text-neutral-500">Could not write prompts for that theme, so here are the classic ones.</p>
@@ -211,7 +223,10 @@ export default function makeVoteMatch<P>(config: Config<P>) {
                   <>
                     <p className={`text-3xl font-bold tabular-nums ${secondsLeft <= 5 ? 'text-rose-300' : 'text-amber-300'}`}>{secondsLeft}</p>
                     <div className="mx-auto h-1 w-full max-w-xs overflow-hidden rounded-full bg-neutral-800">
-                      <div className="h-full rounded-full bg-amber-400 transition-[width] duration-200 ease-linear" style={{ width: `${((voteMs - within) / voteMs) * 100}%` }} />
+                      <div
+                        className="h-full rounded-full bg-amber-400 transition-[width] duration-200 ease-linear"
+                        style={{ width: `${((voteMs - within) / voteMs) * 100}%`, ...(vibe ? { backgroundColor: vibe.accent2 } : {}) }}
+                      />
                     </div>
                   </>
                 )}
@@ -220,33 +235,18 @@ export default function makeVoteMatch<P>(config: Config<P>) {
               <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 px-5 py-7 text-center space-y-1 animate-pop-in" key={index}>
                 {headline(prompt).lead && <p className="text-sm text-neutral-400">{headline(prompt).lead}</p>}
                 <p className="text-2xl font-semibold leading-snug">{headline(prompt).text}</p>
+                {vibe?.voteLine && voting && <p className="pt-1 text-sm italic" style={{ color: vibe.accent }}>{vibe.voteLine}</p>}
               </div>
 
               {voting ? (
                 <>
-                  <div className="space-y-2">
-                    {options.map((o) => (
-                      <button
-                        key={o.id}
-                        type="button"
-                        disabled={!mine}
-                        onClick={() => vote(o.id)}
-                        className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left font-medium transition-all active:scale-[0.99] ${
-                          myVote === o.id ? 'border-violet-400 bg-violet-500/15 text-violet-100' : 'border-neutral-800 bg-neutral-900/40 hover:border-neutral-600'
-                        }`}
-                      >
-                        {o.color && <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />}
-                        <span className="min-w-0 flex-1">{o.label}</span>
-                        {myVote === o.id && <span className="text-xs text-violet-300">Your vote</span>}
-                      </button>
-                    ))}
-                  </div>
+                  <Choices options={options} layout={vibe?.layout ?? 'list'} accent={accent} emoji={vibe?.emoji} myVote={myVote} disabled={!mine} onVote={vote} />
                   <p className="text-center text-xs text-neutral-500">
                     {votedCount} of {room.players.length} voted · you can change your vote until time is up
                   </p>
                 </>
               ) : (
-                result && <Reveal options={options} result={result} myVote={myVote} selfId={selfId} leaderLabel={leaderLabel} />
+                result && <Reveal options={options} result={result} myVote={myVote} selfId={selfId} leaderLabel={leaderLabel} vibe={vibe} />
               )}
             </>
           )}
@@ -296,13 +296,17 @@ function Reveal({
   myVote,
   selfId,
   leaderLabel,
+  vibe,
 }: {
   options: Option[]
   result: Round
   myVote: string | undefined
   selfId: string
   leaderLabel: string
+  vibe: Vibe | null
 }) {
+  const crown = vibe?.emoji[0] ?? '👑'
+  const accent = vibe?.accent ?? '#a78bfa'
   const max = Math.max(1, ...Object.values(result.counts))
   const scored = myVote !== undefined && result.leaders.includes(myVote)
   return (
@@ -311,17 +315,21 @@ function Reveal({
         {options.map((o) => {
           const leading = result.leaders.includes(o.id)
           return (
-            <div key={o.id} className={`rounded-xl border px-4 py-2.5 ${leading ? 'border-amber-400/60 bg-amber-400/5' : 'border-neutral-800 bg-neutral-900/40'}`}>
+            <div
+              key={o.id}
+              className={`rounded-xl border px-4 py-2.5 ${leading ? 'border-amber-400/60 bg-amber-400/5' : 'border-neutral-800 bg-neutral-900/40'}`}
+              style={leading && vibe ? { borderColor: vibe.accent, backgroundColor: `${vibe.accent}14` } : undefined}
+            >
               <div className="flex items-center gap-2 text-sm">
                 {o.color && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />}
                 <span className="min-w-0 flex-1 truncate font-medium">
-                  {leading && '👑 '}
+                  {leading && `${crown} `}
                   {o.label}
                 </span>
                 <span className="tabular-nums text-neutral-300">{result.counts[o.id]}</span>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-800">
-                <div className="h-full rounded-full bg-violet-400 transition-[width] duration-500" style={{ width: `${(result.counts[o.id] / max) * 100}%` }} />
+                <div className="h-full rounded-full bg-violet-400 transition-[width] duration-500" style={{ width: `${(result.counts[o.id] / max) * 100}%`, ...(vibe ? { backgroundColor: accent } : {}) }} />
               </div>
               {result.voters[o.id].length > 0 && (
                 <p className="mt-1.5 text-xs text-neutral-500">
@@ -338,11 +346,84 @@ function Reveal({
             ? 'Not enough votes this round.'
             : 'A tie: no points this round.'
           : myVote === undefined
-            ? `You didn't vote. 👑 is the ${leaderLabel}.`
+            ? `You didn't vote. ${crown} is the ${leaderLabel}.`
             : scored
               ? `+1 — you voted with the room!`
               : `You were not with the ${leaderLabel} this time.`}
       </p>
+      {vibe?.revealLine && (
+        <p className="text-center text-sm italic" style={{ color: accent }}>
+          {vibe.revealLine}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Theme emoji drifting up behind everything. Decoration only. */
+function FloatingEmoji({ emoji }: { emoji: string[] }) {
+  const items = Array.from({ length: 8 }, (_, i) => ({ e: emoji[i % emoji.length], left: 6 + ((i * 37) % 88), size: 22 + ((i * 13) % 22), delay: (i * 1.7) % 9, duration: 14 + ((i * 5) % 9) }))
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {items.map((it, i) => (
+        <span key={i} className="vibe-float absolute bottom-0" style={{ left: `${it.left}%`, fontSize: it.size, opacity: 0, animation: `vibe-float ${it.duration}s linear ${it.delay}s infinite` }}>
+          {it.e}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** The answers to pick from, laid out as the vibe asks: stacked rows, big cards, or round pills. */
+function Choices({
+  options,
+  layout,
+  accent,
+  emoji,
+  myVote,
+  disabled,
+  onVote,
+}: {
+  options: Option[]
+  layout: Layout
+  accent: string
+  emoji: string[] | undefined
+  myVote: string | undefined
+  disabled: boolean
+  onVote: (id: string) => void
+}) {
+  const shape =
+    layout === 'cards'
+      ? 'flex-col justify-center gap-2 rounded-2xl px-3 py-6 text-center'
+      : layout === 'bubbles'
+        ? 'justify-center gap-2 rounded-full px-5 py-3 text-center'
+        : 'gap-3 rounded-xl px-4 py-3 text-left'
+  return (
+    <div className={layout === 'cards' && options.length > 2 ? 'grid grid-cols-2 gap-3' : layout === 'bubbles' ? 'flex flex-col gap-2.5' : 'space-y-2'}>
+      {options.map((o, i) => {
+        const picked = myVote === o.id
+        return (
+          <button
+            key={o.id}
+            type="button"
+            disabled={disabled}
+            onClick={() => onVote(o.id)}
+            className={`flex w-full items-center border font-medium transition-all active:scale-[0.99] ${shape} ${
+              picked ? 'text-white' : 'border-neutral-800 bg-neutral-900/40 hover:border-neutral-600'
+            }`}
+            style={picked ? { borderColor: accent, backgroundColor: `${accent}26` } : undefined}
+          >
+            {emoji && layout !== 'list' && <span className={layout === 'cards' ? 'text-2xl' : 'text-lg'}>{emoji[i % emoji.length]}</span>}
+            {o.color && layout === 'list' && <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />}
+            <span className={layout === 'list' ? 'min-w-0 flex-1' : 'min-w-0'}>{o.label}</span>
+            {picked && (
+              <span className="text-xs" style={{ color: accent }}>
+                {layout === 'cards' ? '✓ Your vote' : 'Your vote'}
+              </span>
+            )}
+          </button>
+        )
+      })}
     </div>
   )
 }

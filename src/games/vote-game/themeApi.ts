@@ -7,12 +7,12 @@ export type VoteKind = 'mlt' | 'wyr'
 /** How long the host waits for themed prompts before the game starts with the built-in ones. */
 const WAIT_MS = 8000
 
-async function writePrompts(roomCode: string, kind: VoteKind, theme: string, count: number): Promise<unknown[]> {
+async function writePrompts(roomCode: string, kind: VoteKind, theme: string, count: number): Promise<{ prompts: unknown[]; vibe: unknown }> {
   const request = supabase.functions.invoke('generate-vote-prompts', { body: { roomCode, game: kind, theme, count } })
   const timeout = new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('slow')), WAIT_MS))
   const { data, error } = await Promise.race([request, timeout])
   if (error || !Array.isArray(data?.prompts) || data.prompts.length === 0) throw new Error('none')
-  return data.prompts
+  return { prompts: data.prompts, vibe: data.vibe ?? null }
 }
 
 /**
@@ -25,7 +25,8 @@ export async function startVoteGame(code: string, kind: VoteKind, base: TimedPay
   let payload: TimedPayload = base
   if (mode.theme) {
     try {
-      payload = { ...base, theme: mode.theme, prompts: await writePrompts(code, kind, mode.theme, mode.rounds) }
+      const written = await writePrompts(code, kind, mode.theme, mode.rounds)
+      payload = { ...base, theme: mode.theme, prompts: written.prompts, vibe: written.vibe }
     } catch {
       payload = { ...base, themeFailed: true }
     }

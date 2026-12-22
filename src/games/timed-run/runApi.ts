@@ -49,6 +49,8 @@ export interface TimedPayload {
   /** Prompts written for the room's theme (voting games only). Missing means use the built-in ones. */
   prompts?: unknown
   theme?: string
+  /** How the screen looks for the theme, as written by the model. Checked by sanitizeVibe before use. */
+  vibe?: unknown
   /** A theme was asked for but could not be used. */
   themeFailed?: boolean
 }
