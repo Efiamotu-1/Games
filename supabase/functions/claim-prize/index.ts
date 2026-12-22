@@ -39,7 +39,6 @@ Deno.serve(async (req) => {
 })
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
-const sameName = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, ' ').trim() === b.toLowerCase().replace(/\s+/g, ' ').trim()
 
 const PAYSTACK_KEY = Deno.env.get('PAYSTACK_SECRET_KEY')
 const MAX_AUTO_NAIRA = Number(Deno.env.get('PAYOUT_MAX_NAIRA') ?? '50000') || 50000
@@ -72,10 +71,22 @@ async function banks(): Promise<{ name: string; code: string }[]> {
   return list
 }
 
-async function resolveAccount(bankCode: string, accountNumber: string): Promise<string | null> {
-  const res = await paystack('GET', `/bank/resolve?account_number=${accountNumber}&bank_code=${bankCode}`)
+type Lookup = { name: string } | { error: string; status: number }
+
+/** Who owns an account, as the bank says. Tells "no such account" apart from "the lookup is limited or down". */
+async function resolveAccount(bankCode: string, accountNumber: string): Promise<Lookup> {
+  let res
+  try {
+    res = await paystack('GET', `/bank/resolve?account_number=${accountNumber}&bank_code=${bankCode}`)
+  } catch {
+    return { error: 'The bank lookup is not answering right now. Please try again in a minute.', status: 503 }
+  }
   const name: unknown = res.body?.data?.account_name
-  return res.status === 200 && typeof name === 'string' && name.trim() ? name.trim() : null
+  if (res.status === 200 && typeof name === 'string' && name.trim()) return { name: name.trim() }
+  // The real reason goes in the function's log, for whoever runs the site.
+  console.error('bank resolve refused', res.status, JSON.stringify(res.body)?.slice(0, 300))
+  if (res.status === 404 || res.status === 422) return { error: 'We could not find that account. Check the bank and the number.', status: 404 }
+  return { error: 'The bank lookup is limited or busy right now. Please try again a little later.', status: 429 }
 }
 
 async function handle(req: Request): Promise<Response> {
@@ -137,22 +148,15 @@ async function handle(req: Request): Promise<Response> {
 
   if (action === 'resolve') {
     if (!automatic) return reply({ error: 'Automatic payment is not available right now.' }, 400)
-    const accountName = await resolveAccount(bankCode, accountNumber).catch(() => null)
-    if (!accountName) return reply({ error: 'We could not find that account. Check the bank and the number.' }, 404)
-    return reply({ accountName })
+    const found = await resolveAccount(bankCode, accountNumber)
+    return 'name' in found ? reply({ accountName: found.name }) : reply({ error: found.error }, found.status)
   }
 
   // ---- claim ----
-  let accountName = text(body.accountName, 80)
-  if (automatic) {
-    // What the bank says, not what the winner typed. They must have seen and accepted this very name.
-    const resolved = await resolveAccount(bankCode, accountNumber).catch(() => null)
-    if (!resolved) return reply({ error: 'We could not find that account. Check the bank and the number.' }, 404)
-    if (!sameName(resolved, accountName)) return reply({ error: 'The account name has changed. Please check it again.' }, 409)
-    accountName = resolved
-  } else if (accountName.length < 2) {
-    return reply({ error: 'Please fill in the name on the account.' }, 400)
-  }
+  // The name the winner was shown and accepted. When paying automatically, Paystack's own check of the account is
+  // compared with it before any money moves (see runPayout), so a second lookup here is not needed.
+  const accountName = text(body.accountName, 80)
+  if (accountName.length < 2) return reply({ error: 'Please confirm the name on the account.' }, 400)
 
   const reasons: string[] = []
   if (result.winners.length > 1) reasons.push(`TIE: ${result.winners.map((w) => w.nickname).join(', ')} all finished first. Decide who is paid.`)
@@ -183,7 +187,7 @@ async function handle(req: Request): Promise<Response> {
   if (automatic && reasons.length === 0) {
     // Only one caller can move a claim out of "pending", so the prize can never be sent twice.
     status = await runPayout(
-      { claimId: claim.id, amountNaira: edition.prize, bankCode, accountNumber, accountName },
+      { claimId: claim.id, amountNaira: edition.prize, bankCode, accountNumber, accountName, expectedName: accountName },
       paystack,
       async (from, patch) => {
         const { data, error: moveError } = await db.from('prize_claims').update(patch).eq('id', claim.id).in('status', from).select('id')

@@ -29,9 +29,13 @@ export interface PayoutRequest {
   bankCode: string
   accountNumber: string
   accountName: string
+  /** The name the winner was shown and confirmed. If the bank's name for the account differs, nothing is sent. */
+  expectedName?: string
 }
 
 export type PayoutOutcome = 'paid' | 'processing' | 'pending' | 'failed'
+
+const plain = (name: string) => name.toLowerCase().replace(/\s+/g, ' ').trim()
 
 const reasonOf = (res: PaystackResult) => String(res.body?.message ?? `HTTP ${res.status}`).slice(0, 200)
 
@@ -56,6 +60,16 @@ export async function runPayout(req: PayoutRequest, paystack: PaystackCall, move
   const recipientCode: unknown = recipient.body?.data?.recipient_code
   if (recipient.status >= 300 || recipient.body?.status !== true || typeof recipientCode !== 'string') {
     await move(['processing'], { status: 'pending', payout_note: `AUTO-PAY NOT STARTED: ${reasonOf(recipient)}. Pay by hand.` })
+    return 'pending'
+  }
+
+  // Paystack checks the account when it makes the recipient. It must be the one the winner saw and confirmed.
+  const bankName: unknown = recipient.body?.data?.details?.account_name
+  if (req.expectedName && typeof bankName === 'string' && plain(bankName) !== plain(req.expectedName)) {
+    await move(['processing'], {
+      status: 'pending',
+      payout_note: `NOT PAID: the winner confirmed "${req.expectedName}" but the bank says "${bankName}". Check, then pay by hand.`,
+    })
     return 'pending'
   }
 

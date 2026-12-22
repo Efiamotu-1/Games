@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { deviceId } from '../shared/identity'
 import { followEmails, useRoomResults } from '../shared/ranking'
 import { claimStatus, fetchBanks, isWinner, naira, rankEdition, resolveAccount, submitClaim, type Bank, type Edition } from '../shared/specialEdition'
@@ -83,18 +83,31 @@ function ClaimForm({ editionId, own, onClose }: { editionId: string; own: string
   }, [])
 
   // Once the bank and all 10 digits are in, ask the bank whose account it is, so the winner can check it is theirs.
+  // Answers already found for a bank and number are kept, so switching back and forth doesn't ask again.
+  const looked = useRef(new Map<string, string>())
   useEffect(() => {
     setFound(null)
+    setError(null)
     if (!banks || !bankCode || accountNumber.length !== 10) return
+    const key = `${bankCode}:${accountNumber}`
+    const known = looked.current.get(key)
+    if (known) return setFound(known)
     let cancelled = false
     setLooking(true)
-    setError(null)
-    resolveAccount(editionId, own, bankCode, bankName, accountNumber)
-      .then((name) => !cancelled && setFound(name))
-      .catch((e) => !cancelled && setError((e as Error).message))
-      .finally(() => !cancelled && setLooking(false))
+    // A short wait, so a quick change of bank doesn't send a lookup for every stop along the way.
+    const timer = window.setTimeout(() => {
+      resolveAccount(editionId, own, bankCode, bankName, accountNumber)
+        .then((name) => {
+          looked.current.set(key, name)
+          if (!cancelled) setFound(name)
+        })
+        .catch((e) => !cancelled && setError((e as Error).message))
+        .finally(() => !cancelled && setLooking(false))
+    }, 600)
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
+      setLooking(false)
     }
   }, [banks, bankCode, bankName, accountNumber, editionId, own])
 
