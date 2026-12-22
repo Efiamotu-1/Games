@@ -95,7 +95,8 @@ export default function EditionVoting({
         {voters} of {players.length} {players.length === 1 ? 'player has' : 'players have'} voted · you have used {chosen.length} of {VOTES_PER_PLAYER} votes
       </p>
 
-      <ul className="space-y-1.5">
+      {/* The list can be long, so it scrolls inside the card (with room to flick past it on a phone). */}
+      <ul className="max-h-[55dvh] space-y-1.5 overflow-y-auto overscroll-contain rounded-xl pr-1 [-webkit-overflow-scrolling:touch]" aria-label="Games ranked by votes">
         {cut.ranked.map((r, i) => {
           const picked = chosen.includes(r.id)
           const state = status(r.id)
@@ -107,7 +108,7 @@ export default function EditionVoting({
                 onClick={() => toggle(r.id)}
                 disabled={full}
                 aria-pressed={picked}
-                className={`relative w-full overflow-hidden rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-50 ${
+                className={`relative w-full overflow-hidden rounded-xl border px-3 py-3 text-left transition-colors disabled:opacity-50 ${
                   picked ? 'border-amber-400 bg-amber-400/15' : 'border-amber-400/20 bg-neutral-950/40 hover:border-amber-400/50'
                 }`}
               >
@@ -137,7 +138,7 @@ export default function EditionVoting({
       {saveError && <p className="text-xs text-rose-300">{saveError}</p>}
 
       {isOwner ? (
-        <div className="space-y-3 border-t border-amber-400/20 pt-4">
+        <div className="sticky bottom-0 -mx-5 -mb-5 space-y-3 rounded-b-3xl border-t border-amber-400/20 bg-neutral-950/95 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 backdrop-blur">
           {cut.tied.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs text-amber-100/80">
