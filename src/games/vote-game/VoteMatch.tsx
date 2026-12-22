@@ -9,7 +9,8 @@ import { useNow } from '../../shared/useNow'
 import { useRaceProgress } from '../../shared/useRaceProgress'
 import type { MultiplayerGameProps } from '../registry'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
-import { finishTimedRun, isTimedPayload, newTimedPayload, startTimedRun } from '../timed-run/runApi'
+import { finishTimedRun, isTimedPayload, type TimedPayload } from '../timed-run/runApi'
+import { startVoteGame, type VoteKind } from './themeApi'
 import { fetchOwnVotes, saveVotes, votesFrom, type Votes } from './voteApi'
 
 /** How long the result of each round stays up before the next one. */
@@ -21,6 +22,8 @@ export interface VoteMode {
   /** Seconds to vote in each round. */
   seconds: number
   rounds: number
+  /** What the prompts should be about. Empty means the built-in ones. */
+  theme: string
 }
 
 export interface Option {
@@ -30,11 +33,14 @@ export interface Option {
 }
 
 interface Config<P> {
+  kind: VoteKind
   title: string
   hint: string
   toMode: (mode: Record<string, unknown>) => VoteMode
   /** The prompts for a game: the same, in the same order, for everyone with this seed. */
   promptsFor: (seed: number, count: number) => P[]
+  /** Checks prompts that came from the server, and returns the usable ones. */
+  parsePrompts: (value: unknown) => P[]
   /** The big text of a round. */
   headline: (prompt: P) => { lead?: string; text: string }
   optionsFor: (prompt: P, players: Player[]) => Option[]
@@ -61,9 +67,10 @@ interface Round {
  * you voted with the room.
  */
 export default function makeVoteMatch<P>(config: Config<P>) {
-  const { title, hint, toMode, promptsFor, headline, optionsFor, strict, leaderLabel, winnerTitle, showMostVoted } = config
+  const { kind, title, hint, toMode, promptsFor, parsePrompts, headline, optionsFor, strict, leaderLabel, winnerTitle, showMostVoted } = config
 
-  function Match({ room, seed, startedAt, selfId, onExit }: MultiplayerGameProps & { seed: number; startedAt: number }) {
+  function Match({ room, payload, startedAt, selfId, onExit }: MultiplayerGameProps & { payload: TimedPayload; startedAt: number }) {
+    const seed = payload.seed
     const mode = toMode(room.mode)
     const progress = useRaceProgress(room.code)
     const isHost = hasHostControls(room.players.find((p) => p.id === selfId))
@@ -71,7 +78,11 @@ export default function makeVoteMatch<P>(config: Config<P>) {
     const now = useNow(250, serverNow)
     const [mine, setMine] = useState<Votes | null>(null)
     const [error, setError] = useState<string | null>(null)
-    const prompts = useMemo(() => promptsFor(seed, mode.rounds), [seed, mode.rounds])
+    // Prompts written for the theme come first; the built-in ones fill in if there are too few.
+    const prompts = useMemo(() => {
+      const themed = parsePrompts(payload.prompts).slice(0, mode.rounds)
+      return themed.length >= mode.rounds ? themed : [...themed, ...promptsFor(seed, mode.rounds)].slice(0, mode.rounds)
+    }, [payload.prompts, seed, mode.rounds])
 
     const voteMs = mode.seconds * 1000
     const roundMs = voteMs + REVEAL_MS
@@ -191,7 +202,11 @@ export default function makeVoteMatch<P>(config: Config<P>) {
               <div className="text-center space-y-1">
                 <p className="text-xs uppercase tracking-widest text-neutral-500">
                   Round {index + 1} of {mode.rounds}
+                  {payload.theme && !payload.themeFailed && <span className="text-violet-300"> · {payload.theme}</span>}
                 </p>
+                {payload.themeFailed && index === 0 && (
+                  <p className="text-xs text-neutral-500">Could not write prompts for that theme, so here are the classic ones.</p>
+                )}
                 {voting && (
                   <>
                     <p className={`text-3xl font-bold tabular-nums ${secondsLeft <= 5 ? 'text-rose-300' : 'text-amber-300'}`}>{secondsLeft}</p>
@@ -251,7 +266,7 @@ export default function makeVoteMatch<P>(config: Config<P>) {
             </div>
           )}
 
-          {finished && <Actions room={room} selfId={selfId} isHost={isHost} onLeave={leave} />}
+          {finished && <Actions room={room} selfId={selfId} isHost={isHost} onLeave={leave} kind={kind} />}
         </main>
       </div>
     )
@@ -271,7 +286,7 @@ export default function makeVoteMatch<P>(config: Config<P>) {
     if (room.status !== 'finished' && isCountingDown(room.startedAt)) {
       return <RaceCountdown startedAt={room.startedAt} label={title} hint={hint} onDone={() => forceTick((n) => n + 1)} />
     }
-    return <Match key={`${payload.seed}:${room.startedAt}`} room={room} seed={payload.seed} startedAt={room.startedAt} selfId={selfId} onExit={onExit} />
+    return <Match key={`${payload.seed}:${room.startedAt}`} room={room} payload={payload} startedAt={room.startedAt} selfId={selfId} onExit={onExit} />
   }
 }
 
@@ -377,7 +392,7 @@ function Final({
   )
 }
 
-function Actions({ room, selfId, isHost, onLeave }: { room: Room; selfId: string; isHost: boolean; onLeave: () => void }) {
+function Actions({ room, selfId, isHost, onLeave, kind }: { room: Room; selfId: string; isHost: boolean; onLeave: () => void; kind: VoteKind }) {
   const [busy, setBusy] = useState(false)
   return (
     <div className="flex flex-col gap-3">
@@ -385,7 +400,7 @@ function Actions({ room, selfId, isHost, onLeave }: { room: Room; selfId: string
         <button
           onClick={() => {
             setBusy(true)
-            startTimedRun(room.code, newTimedPayload()).catch(() => setBusy(false))
+            startVoteGame(room.code, kind).catch(() => setBusy(false))
           }}
           disabled={busy}
           className="w-full rounded-xl border border-neutral-700 py-3 text-sm font-medium hover:border-neutral-500 disabled:opacity-50"

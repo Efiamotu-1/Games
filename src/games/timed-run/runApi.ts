@@ -46,6 +46,11 @@ export const newSeed = () => Math.floor(Math.random() * 2 ** 31)
 /** Stored in rooms.round_payload. Everyone plays the puzzles this seed produces. */
 export interface TimedPayload {
   seed: number
+  /** Prompts written for the room's theme (voting games only). Missing means use the built-in ones. */
+  prompts?: unknown
+  theme?: string
+  /** A theme was asked for but could not be used. */
+  themeFailed?: boolean
 }
 
 export const newTimedPayload = (): TimedPayload => ({ seed: newSeed() })

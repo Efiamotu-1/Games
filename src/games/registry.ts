@@ -59,8 +59,8 @@ import { MultiplayerMathChain, MathChainSolo, MathModePicker } from './math-chai
 import { DEFAULT_MATH_MODE } from './math-chain/rules'
 import { MultiplayerFlagRush, FlagRushSolo, FlagModePicker } from './flag-rush'
 import { DEFAULT_FLAG_MODE } from './flag-rush/rules'
-import { MultiplayerMostLikelyTo, MostLikelyToModePicker, DEFAULT_MLT_MODE } from './most-likely-to'
-import { MultiplayerWouldYouRather, WouldYouRatherModePicker, DEFAULT_WYR_MODE } from './would-you-rather'
+import { MultiplayerMostLikelyTo, MostLikelyToModePicker, DEFAULT_MLT_MODE, startMostLikelyTo } from './most-likely-to'
+import { MultiplayerWouldYouRather, WouldYouRatherModePicker, DEFAULT_WYR_MODE, startWouldYouRather } from './would-you-rather'
 import MultiplayerLiars from './liars-challenge/MultiplayerLiars'
 import LiarsModePicker from './liars-challenge/LiarsModePicker'
 import { startLiars } from './liars-challenge/liarsApi'
@@ -449,7 +449,7 @@ export const GAMES: GameDefinition[] = [
     soloComponent: null,
     multiplayerComponent: MultiplayerMostLikelyTo,
     getStartPayload: newTimedPayload,
-    startGame: (code, payload) => startTimedRun(code, payload as TimedPayload),
+    startGame: (code, payload) => startMostLikelyTo(code, payload as TimedPayload),
     defaultMode: { ...DEFAULT_MLT_MODE },
     modePickerComponent: MostLikelyToModePicker,
   },
@@ -463,7 +463,7 @@ export const GAMES: GameDefinition[] = [
     soloComponent: null,
     multiplayerComponent: MultiplayerWouldYouRather,
     getStartPayload: newTimedPayload,
-    startGame: (code, payload) => startTimedRun(code, payload as TimedPayload),
+    startGame: (code, payload) => startWouldYouRather(code, payload as TimedPayload),
     defaultMode: { ...DEFAULT_WYR_MODE },
     modePickerComponent: WouldYouRatherModePicker,
   },
