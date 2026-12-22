@@ -25,9 +25,9 @@ export default function EditionVoting({
   const [lockError, setLockError] = useState<string | null>(null)
   const [picks, setPicks] = useState<string[] | null>(null)
 
-  // Only games this room can play: not hidden, and enough players for it.
+  // Only games this room can play: not hidden, enough players for it, and playable on a phone (most players are on one).
   const offered = useMemo(
-    () => ROOM_GAMES.filter((g) => !g.hidden && g.minPlayers <= players.length),
+    () => ROOM_GAMES.filter((g) => !g.hidden && !g.desktopOnly && g.minPlayers <= players.length),
     [players.length],
   )
   const name = (id: string) => ROOM_GAMES.find((g) => g.id === id)?.name ?? id
