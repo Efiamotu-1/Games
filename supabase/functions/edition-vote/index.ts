@@ -54,11 +54,17 @@ async function handle(req: Request): Promise<Response> {
   const { data: player } = await db.from('room_players').select('id').eq('id', playerId).eq('room_code', edition.room_code).maybeSingle()
   if (!player) return reply({ error: 'You are not in this room.' }, 403)
 
-  // Replace their list: clear, then add. (A tap in between would only ever show them fewer votes for a moment.)
-  const cleared = await db.from('edition_votes').delete().eq('edition_id', editionId).eq('player_id', playerId)
-  if (cleared.error) throw cleared.error
+  // Make their list exactly `games`. Two quick taps can reach the server at the same time, so this never fails on a row
+  // that is already there: remove only the games that are no longer wanted, then add the rest if missing.
+  let removal = db.from('edition_votes').delete().eq('edition_id', editionId).eq('player_id', playerId)
+  // The ids were checked above (lowercase letters, digits and dashes), so this list is safe to build.
+  if (games.length > 0) removal = removal.not('game_id', 'in', `(${games.join(',')})`)
+  const removed = await removal
+  if (removed.error) throw removed.error
   if (games.length > 0) {
-    const { error } = await db.from('edition_votes').insert(games.map((game_id) => ({ edition_id: editionId, player_id: playerId, game_id })))
+    const { error } = await db
+      .from('edition_votes')
+      .upsert(games.map((game_id) => ({ edition_id: editionId, player_id: playerId, game_id })), { onConflict: 'edition_id,player_id,game_id', ignoreDuplicates: true })
     if (error) throw error
   }
   return reply({ ok: true })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ROOM_GAMES } from '../games/registry'
 import type { Player } from '../shared/types'
 import { naira, forgetPasscode, endEdition, lockEdition, savedPasscode, type Edition } from '../shared/specialEdition'
@@ -47,21 +47,43 @@ export default function EditionVoting({
   const tiePicks = picks ?? defaultPicks(cut.tied, cut.openSlots, edition.id)
   const final = finalGames(cut, tiePicks)
 
-  async function toggle(id: string) {
+  // Saving is one request at a time, always the latest list, so quick taps can't overtake each other.
+  const sending = useRef(false)
+  const wanted = useRef<string[] | null>(null)
+  async function flush() {
+    if (sending.current) return
+    sending.current = true
+    try {
+      while (wanted.current) {
+        const list = wanted.current
+        wanted.current = null
+        try {
+          await castVotes(edition.id, self.id, list)
+          setSaveError(null)
+        } catch (e) {
+          setSaveError((e as Error).message)
+          wanted.current = null
+          setMine(null)
+        }
+      }
+    } finally {
+      sending.current = false
+      refresh()
+    }
+  }
+
+  function toggle(id: string) {
     const next = chosen.includes(id) ? chosen.filter((g) => g !== id) : chosen.length < VOTES_PER_PLAYER ? [...chosen, id] : chosen
     if (next === chosen) return
     setMine(next)
-    setSaveError(null)
-    try {
-      await castVotes(edition.id, self.id, next)
-      refresh()
-    } catch (e) {
-      setSaveError((e as Error).message)
-    } finally {
-      // Hand control back to the server's copy once it has the new list.
-      setMine((now) => (now === next ? null : now))
-    }
+    wanted.current = next
+    flush()
   }
+
+  // Once the server shows what the player picked, show the server's copy again.
+  useEffect(() => {
+    if (mine && !sending.current && !wanted.current && mine.length === saved.length && mine.every((g) => saved.includes(g))) setMine(null)
+  }, [mine, saved.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -115,7 +137,7 @@ export default function EditionVoting({
                 <span className="absolute inset-y-0 left-0 bg-amber-400/15" style={{ width: `${(r.votes / top) * 100}%` }} aria-hidden />
                 <span className="relative flex items-center gap-3">
                   <span className="w-5 text-center text-xs font-semibold text-amber-200/80">{i + 1}</span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                  <span className="min-w-0 flex-1 text-sm font-medium leading-tight">
                     {picked && '✓ '}
                     {name(r.id)}
                   </span>
