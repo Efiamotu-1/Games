@@ -1,3 +1,4 @@
+import { cleanTheme } from '../vote-game/ThemeField'
 import { PUZZLES, type Kind, type Puzzle } from './puzzles'
 
 export const ROUND_SECONDS = 30
@@ -7,18 +8,40 @@ export const ROUND_OPTIONS = [5, 10, 15, 20] as const
 
 export interface EmojiMode {
   totalRounds: number
+  /** What the puzzles should be about. Empty means the built-in ones. */
+  theme: string
 }
 
-export const DEFAULT_EMOJI_MODE: EmojiMode = { totalRounds: 10 }
+export const DEFAULT_EMOJI_MODE: EmojiMode = { totalRounds: 10, theme: '' }
 
 export function toEmojiMode(mode: Record<string, unknown>): EmojiMode {
   const valid = (ROUND_OPTIONS as readonly number[]).includes(mode.totalRounds as number)
-  return { totalRounds: valid ? (mode.totalRounds as number) : DEFAULT_EMOJI_MODE.totalRounds }
+  return { totalRounds: valid ? (mode.totalRounds as number) : DEFAULT_EMOJI_MODE.totalRounds, theme: cleanTheme(mode.theme) }
 }
 
 /** Stored in rooms.round_payload: the answers of this game's puzzles in order, one per round. */
 export interface EmojiPayload {
   order: string[]
+  /** Puzzles written for the room's theme. They are played first, then the built-in ones in `order`. */
+  generated?: Puzzle[]
+  theme?: string
+  /** A theme was asked for but could not be used. */
+  themeFailed?: boolean
+}
+
+/** Keeps only generated puzzles that are safe to show: real emoji, a plain answer, sensible sizes. */
+export function cleanGenerated(value: unknown, label: string): Puzzle[] {
+  if (!Array.isArray(value)) return []
+  const out: Puzzle[] = []
+  for (const p of value as Partial<Puzzle>[]) {
+    if (!p || typeof p.emojis !== 'string' || typeof p.answer !== 'string') continue
+    const emojis = p.emojis.trim()
+    const answer = p.answer.replace(/\s+/g, ' ').trim()
+    if (!emojis || emojis.length > 24 || /[a-z0-9]/i.test(emojis) || answer.length < 2 || answer.length > 50) continue
+    const also = (Array.isArray(p.also) ? p.also : []).filter((a): a is string => typeof a === 'string' && a.trim().length > 0 && a.length <= 50).slice(0, 4)
+    out.push({ kind: 'Word', emojis, answer, also, label })
+  }
+  return out
 }
 
 function shuffle<T>(list: T[]): T[] {
@@ -68,8 +91,10 @@ export function newEmojiPayload(): EmojiPayload {
 }
 
 export function puzzleFor(payload: unknown, round: number): Puzzle | null {
-  const order = (payload as Partial<EmojiPayload> | null)?.order
-  return Array.isArray(order) ? (BY_ID.get(order[round - 1]) ?? null) : null
+  const p = payload as Partial<EmojiPayload> | null
+  const themed = cleanGenerated(p?.generated, cleanTheme(p?.theme) || 'Themed')[round - 1]
+  if (themed) return themed
+  return Array.isArray(p?.order) ? (BY_ID.get(p.order[round - 1]) ?? null) : null
 }
 
 /** Ignores case, accents, punctuation, spaces and a leading "the". */

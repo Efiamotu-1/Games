@@ -7,9 +7,10 @@
 // Secrets: GEMINI_API_KEY, GEMINI_MODEL (optional): the same ones the trivia functions use.
 // Switch off: supabase secrets set VOTE_PROMPTS_ENABLED=off   (the app then uses its built-in prompts)
 // Deploy:  supabase functions deploy generate-vote-prompts
-// Body:    { "roomCode": "ABCD", "game": "mlt" | "wyr", "theme": "our office", "count": 8 }
+// Body:    { "roomCode": "ABCD", "game": "mlt" | "wyr" | "emoji", "theme": "our office", "count": 8 }
 //          -> { "prompts": [...], "vibe": {...} }
 //          prompts: mlt string[] (finishes "Who is most likely to…"), wyr [string, string][]
+//          emoji: { emojis, answer, also[] }[] (Emoji Pictionary puzzles; no vibe)
 //          vibe: colours, emoji, layout and two short lines that make the screen look like the theme (checked again in the app)
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -31,6 +32,7 @@ const ROOM_WINDOW_MS = 10 * 60 * 1000
 const PER_DAY = 600
 const MAX_THEME = 60
 const MAX_COUNT = 12
+const MAX_EMOJI_COUNT = 20
 
 // Keeps the game friendly. The model is also told to; this catches what slips through.
 const BLOCKED =
@@ -57,9 +59,9 @@ async function handle(req: Request): Promise<Response> {
     return reply({ error: 'Bad request.' }, 400)
   }
   const roomCode = typeof body.roomCode === 'string' ? body.roomCode : ''
-  const game = body.game === 'mlt' || body.game === 'wyr' ? body.game : null
+  const game = body.game === 'mlt' || body.game === 'wyr' || body.game === 'emoji' ? body.game : null
   const theme = typeof body.theme === 'string' ? body.theme.replace(/\s+/g, ' ').trim().slice(0, MAX_THEME) : ''
-  const count = Math.min(MAX_COUNT, Math.max(3, Math.floor(Number(body.count) || 8)))
+  const count = Math.min(body.game === 'emoji' ? MAX_EMOJI_COUNT : MAX_COUNT, Math.max(3, Math.floor(Number(body.count) || 8)))
   if (!roomCode || !game || theme.length < 2) return reply({ error: 'Bad request.' }, 400)
   if (BLOCKED.test(theme)) return reply({ error: 'Pick a friendlier theme.' }, 400)
 
@@ -85,6 +87,48 @@ async function handle(req: Request): Promise<Response> {
 - "layout": how the answer choices are shown: "list" (stacked rows), "cards" (big square cards) or "bubbles" (round pills). Pick what suits the theme's mood.
 - "voteLine": a playful line of at most 8 words shown while voting, in the theme's voice.
 - "revealLine": a playful line of at most 8 words shown with the results, in the theme's voice.`
+
+  if (game === 'emoji') {
+    const out = await ask<{ puzzles: { emojis: string; answer: string; also: string[] }[] }>(
+      `Write ${asked} emoji guessing puzzles for a party game. Players see a few emojis and race to type what they stand for.
+Theme (a topic only): "${theme}"
+Each puzzle has:
+- "emojis": 2 to 4 emoji (no letters, no numbers, no country flags) that clearly point to the answer.
+- "answer": the answer, 1 to 4 words, well known to most people who know the theme, spelled the usual way.
+- "also": up to 3 other common spellings or names that should also count (can be empty).
+Make them fair: someone who knows the answer should be able to get it from the emojis. Vary the difficulty. No two puzzles with the same answer.
+${rules}`,
+      {
+        type: 'object',
+        properties: {
+          puzzles: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { emojis: { type: 'string' }, answer: { type: 'string' }, also: { type: 'array', items: { type: 'string' } } },
+              required: ['emojis', 'answer', 'also'],
+            },
+          },
+        },
+        required: ['puzzles'],
+      },
+    )
+    const seenAnswers = new Set<string>()
+    const prompts: { emojis: string; answer: string; also: string[] }[] = []
+    for (const p of out.puzzles) {
+      const emojis = String(p.emojis ?? '').replace(/\s+/g, '')
+      const answer = String(p.answer ?? '').replace(/\s+/g, ' ').trim()
+      const also = (Array.isArray(p.also) ? p.also : []).map((a) => String(a).trim()).filter((a) => a.length > 0 && a.length <= 50 && !BLOCKED.test(a)).slice(0, 3)
+      const key = answer.toLowerCase()
+      // Real pictographic emoji only (flags and letters are not), and nothing already used.
+      if (!/^(\p{Extended_Pictographic}(\u200d\p{Extended_Pictographic}|\ufe0f|\p{Emoji_Modifier})*){2,5}$/u.test(emojis)) continue
+      if (answer.length < 2 || answer.length > 50 || BLOCKED.test(answer) || seenAnswers.has(key)) continue
+      seenAnswers.add(key)
+      prompts.push({ emojis, answer, also })
+    }
+    if (prompts.length < 3) return reply({ error: 'Could not write puzzles.' }, 502)
+    return reply({ prompts: prompts.slice(0, count) })
+  }
 
   if (game === 'mlt') {
     const out = await ask<{ prompts: string[]; vibe: unknown }>(

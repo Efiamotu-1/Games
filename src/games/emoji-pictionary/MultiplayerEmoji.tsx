@@ -5,7 +5,8 @@ import BackToLobbyButton from '../../arcade/BackToLobbyButton'
 import RoomLeaderboard from '../../arcade/RoomLeaderboard'
 import { ShowChat } from '../../arcade/chatSlot'
 import RaceCountdown, { isCountingDown } from '../typing-wars/RaceCountdown'
-import { advanceCategoriesRound, finishCategoriesGame, startCategoriesRound } from '../categories/categoriesApi'
+import { advanceCategoriesRound, finishCategoriesGame } from '../categories/categoriesApi'
+import { startEmojiGame } from './themeApi'
 import { useCategoriesSubmissions } from '../categories/useCategoriesSubmissions'
 import { leaveRoom } from '../../shared/roomApi'
 import { serverNow, syncServerTime } from '../../shared/serverTime'
@@ -84,7 +85,10 @@ function Round({ room, puzzle, submissions, selfId }: { room: Room; puzzle: Puzz
     return () => window.clearInterval(timer)
   }, [startedAt, over])
 
-  useEffect(() => markSeen(puzzle), [puzzle])
+  useEffect(() => {
+    // Puzzles written for a theme aren't in the built-in bank, so there is nothing to mark.
+    if (!puzzle.label) markSeen(puzzle)
+  }, [puzzle])
 
   const second = Math.ceil(left)
   useEffect(() => {
@@ -139,7 +143,7 @@ function Round({ room, puzzle, submissions, selfId }: { room: Room; puzzle: Puzz
 
       <main className="w-full max-w-2xl flex-1 space-y-4 animate-pop-in pb-24">
         <div className="rounded-3xl border border-neutral-800 bg-neutral-900/60 p-5 sm:p-8 text-center space-y-4">
-          <p className="text-xs uppercase tracking-widest text-neutral-500">{puzzle.kind}</p>
+          <p className="text-xs uppercase tracking-widest text-neutral-500">{puzzle.label ?? puzzle.kind}</p>
           <p className="text-5xl sm:text-6xl leading-tight break-words">{puzzle.emojis}</p>
 
           {over ? (
@@ -266,7 +270,7 @@ function FinalResults({ room, submissions, selfId, onExit }: { room: Room; submi
             <button
               onClick={() => {
                 setBusy(true)
-                startCategoriesRound(room.code, newEmojiPayload()).finally(() => setBusy(false))
+                startEmojiGame(room.code, newEmojiPayload()).finally(() => setBusy(false))
               }}
               disabled={busy}
               className="flex-1 rounded-xl border border-neutral-700 py-3 text-sm font-medium hover:border-neutral-500 disabled:opacity-50"

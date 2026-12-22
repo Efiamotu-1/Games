@@ -31,7 +31,8 @@ import { DEFAULT_TWENTYQ_MODE, newTwentyQPayload, type TwentyQPayload } from './
 import MultiplayerEmoji from './emoji-pictionary/MultiplayerEmoji'
 import EmojiSolo from './emoji-pictionary/EmojiSolo'
 import EmojiModePicker from './emoji-pictionary/EmojiModePicker'
-import { DEFAULT_EMOJI_MODE, newEmojiPayload } from './emoji-pictionary/rules'
+import { DEFAULT_EMOJI_MODE, newEmojiPayload, type EmojiPayload } from './emoji-pictionary/rules'
+import { startEmojiGame } from './emoji-pictionary/themeApi'
 import MultiplayerQuickDraw from './quick-draw/MultiplayerQuickDraw'
 import QuickDrawModePicker from './quick-draw/QuickDrawModePicker'
 import { startQuickDraw } from './quick-draw/quickDrawApi'
@@ -265,7 +266,7 @@ export const GAMES: GameDefinition[] = [
     soloComponent: EmojiSolo,
     multiplayerComponent: MultiplayerEmoji,
     getStartPayload: newEmojiPayload,
-    startGame: (code, payload) => startCategoriesRound(code, payload as object),
+    startGame: (code, payload) => startEmojiGame(code, payload as EmojiPayload),
     defaultMode: { ...DEFAULT_EMOJI_MODE },
     modePickerComponent: EmojiModePicker,
   },

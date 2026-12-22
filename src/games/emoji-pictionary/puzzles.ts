@@ -7,6 +7,8 @@ export interface Puzzle {
   answer: string
   /** Other spellings or names that count. */
   also: string[]
+  /** Shown instead of the kind, for puzzles written for a theme. */
+  label?: string
 }
 
 // One puzzle per line: emojis|answer|other answers that count.
