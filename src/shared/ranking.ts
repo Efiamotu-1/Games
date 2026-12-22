@@ -147,7 +147,7 @@ export function useRoomResults(roomCode: string): ResultRow[] {
     }
     refresh()
     const channel = supabase
-      .channel(`results:${roomCode}`)
+      .channel(`results:${roomCode}:${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'game_results', filter: `room_code=eq.${roomCode}` }, refresh)
       // Look again once listening, so nothing written in between is missed.
       .subscribe((status) => {

@@ -1,5 +1,6 @@
 import { GAMES } from '../games/registry'
 import SoundButton from './SoundButton'
+import EventCountdown from './EventCountdown'
 import { setTruthOrDareEnabled, useTruthOrDareEnabled } from '../shared/featureFlags'
 
 interface HomeScreenProps {
@@ -48,6 +49,7 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom 
       </header>
 
       <main className="w-full max-w-4xl flex-1 space-y-6 sm:space-y-8">
+        <EventCountdown />
         <div className="text-center space-y-2">
           <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight">We&apos;re bored. Open Party Arcade.</h1>
           <p className="text-sm sm:text-base text-neutral-400">Pick a game, invite friends, and keep score.</p>

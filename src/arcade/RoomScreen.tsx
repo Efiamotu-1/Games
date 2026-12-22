@@ -8,8 +8,11 @@ import UpdateBanner from './UpdateBanner'
 import { ChatSlotContext } from './chatSlotContext'
 import { GAMES, NO_MUSIC_GAMES, ROOM_GAMES, STAGE_GAMES, type GameDefinition } from '../games/registry'
 import SoundButton from './SoundButton'
+import { SpecialEditionPill } from './SpecialEditionBanner'
+import { useSpecialEdition } from '../shared/specialEdition'
 import { useRoom } from '../shared/useRoom'
 import { useRoomUpkeep } from '../shared/useRoomUpkeep'
+import { useRoomPromo } from '../shared/promo'
 import { getOrCreatePlayerId, isOwnRoom } from '../shared/identity'
 import { claimHost, makeHost, removePlayer, returnRoomToLobby, setPlayerMuted, sitOut } from '../shared/roomApi'
 import { leaveVoice } from '../shared/voice'
@@ -80,6 +83,7 @@ export default function RoomScreen({
   }, [joined, inLobby, isHost, roomCode, selfId])
 
   useRoomUpkeep(room, selfId, joined)
+  useRoomPromo(room?.players.length ?? 0)
 
   // The sound button is outside the lobby/game switch, so the music carries on from one to the other.
   return (
@@ -112,6 +116,7 @@ export default function RoomScreen({
 function PlayScreen({ room, game, selfId, onExit }: { room: Room; game: GameDefinition; selfId: string; onExit: () => void }) {
   // How many results screens currently want the chat on screen.
   const [chatRequests, setChatRequests] = useState(0)
+  const edition = useSpecialEdition(room.code)
   // Games only see the players who are taking part. Late joiners are left out until they are let in.
   const playing = useMemo(() => ({ ...room, players: room.players.filter((p) => !p.waiting) }), [room])
   const waiting = !!room.players.find((p) => p.id === selfId)?.waiting
@@ -149,6 +154,7 @@ function PlayScreen({ room, game, selfId, onExit }: { room: Room; game: GameDefi
       <Suspense fallback={<LoadingScreen />}>
         <MultiplayerComponent room={playing} selfId={selfId} onExit={onExit} />
       </Suspense>
+      {room.status === 'in-game' && edition?.status === 'running' && <SpecialEditionPill edition={edition} />}
       {room.status === 'in-game' && hasHostControls(room.players.find((p) => p.id === selfId)) && (
         <HostTools room={room} selfId={selfId} />
       )}

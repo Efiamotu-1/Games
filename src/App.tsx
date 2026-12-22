@@ -8,8 +8,20 @@ import { leaveVoice } from './shared/voice'
 import DesktopOnly from './arcade/DesktopOnly'
 import SoundButton from './arcade/SoundButton'
 import { isTouchOnly } from './shared/touch'
+import PromoBanner from './arcade/PromoBanner'
+import { useHourlyPromo } from './shared/promo'
 
 export default function App() {
+  useHourlyPromo()
+  return (
+    <>
+      <Screens />
+      <PromoBanner />
+    </>
+  )
+}
+
+function Screens() {
   const { route, navigate } = useRouter()
 
   function goHome() {

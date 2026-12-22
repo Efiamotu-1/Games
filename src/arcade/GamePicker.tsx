@@ -5,15 +5,18 @@ import { useTruthOrDareEnabled } from '../shared/featureFlags'
 /** In the lobby: the host picks the next game, everyone else sees what was picked. */
 export default function GamePicker({
   current,
+  allowed,
   isHost,
   onPick,
 }: {
   current: GameDefinition
+  /** If given, only these games (and the current one) can be picked. */
+  allowed?: string[]
   isHost: boolean
   onPick: (game: GameDefinition) => void
 }) {
   useTruthOrDareEnabled() // re-render if the switch is flipped in another tab
-  const games = ROOM_GAMES.filter((game) => !game.hidden || game.id === current.id)
+  const games = ROOM_GAMES.filter((game) => (!game.hidden || game.id === current.id) && (!allowed || allowed.includes(game.id) || game.id === current.id))
 
   return (
     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-5 space-y-3">

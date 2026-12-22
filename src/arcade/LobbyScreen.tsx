@@ -7,6 +7,10 @@ import PlayerEmail from './PlayerEmail'
 import type { Room } from '../shared/types'
 import GamePicker from './GamePicker'
 import RoomLeaderboard from './RoomLeaderboard'
+import SpecialEditionBanner from './SpecialEditionBanner'
+import SpecialEditionPanel from './SpecialEditionPanel'
+import ClaimPrize from './ClaimPrize'
+import { useCanRunSpecialEdition, useSpecialEdition } from '../shared/specialEdition'
 import RoomChat from './RoomChat'
 import VoicePanel from './VoicePanel'
 import { leaveVoice } from '../shared/voice'
@@ -24,8 +28,10 @@ interface LobbyScreenProps {
 
 export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady, onExit }: LobbyScreenProps) {
   const [startError, setStartError] = useState<string | null>(null)
+  const edition = useSpecialEdition(roomCode ?? '')
   const selfId = roomCode ? getOrCreatePlayerId(roomCode) : null
   const starting = useRef(false)
+  const canRunSpecialEdition = useCanRunSpecialEdition(roomCode ?? '', room?.players.find((p) => p.id === selfId))
 
   useEffect(() => {
     if (!selfId) return
@@ -142,6 +148,9 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
           <InviteLinkButton url={inviteUrl} />
         </div>
 
+        {edition && <SpecialEditionBanner roomCode={room.code} edition={edition} />}
+        {edition && self && <ClaimPrize roomCode={room.code} self={self} edition={edition} />}
+
         <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-5">
           <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
             <p className="text-sm font-medium text-neutral-300">Players ({room.players.length})</p>
@@ -203,8 +212,12 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
           </div>
         </div>
 
+        {canRunSpecialEdition && self && <SpecialEditionPanel roomCode={currentRoom.code} playerId={self.id} edition={edition} />}
+
         <GamePicker
           current={game}
+          // During a running Special Edition only its games can be picked.
+          allowed={edition?.status === 'running' && edition.games.length > 0 ? edition.games : undefined}
           isHost={controls}
           onPick={(next) => {
             setStartError(null)
