@@ -13,8 +13,10 @@
 //
 // Set:     supabase secrets set SPECIAL_EDITION_PASSCODE="something long and private"
 // Deploy:  supabase functions deploy special-edition
-// Body:    { action: 'create', passcode, playerId, roomCode, title, message, prize, games, maxGames, minPlayers, scoring }
-//          { action: 'end', passcode, playerId, editionId }
+// Body:    { action: 'create', passcode, playerId, roomCode, title, message, prize, games, maxGames, minPlayers, scoring, voting }
+//            voting: true starts it in the voting phase (players vote for games) instead of with `games` ticked by the host.
+//          { action: 'lock', passcode, playerId, editionId, games }   locks in the voted games and starts the edition
+//          { action: 'end', passcode, playerId, editionId }           ends it (an edition still voting is just cancelled)
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -78,7 +80,7 @@ async function handle(req: Request): Promise<Response> {
 
   // Which room is this about? For ending, the edition says.
   let roomCode = text(body.roomCode, 20)
-  if (body.action === 'end') {
+  if (body.action === 'end' || body.action === 'lock') {
     const { data: edition } = await db.from('special_editions').select('room_code').eq('id', text(body.editionId, 50)).maybeSingle()
     if (!edition) return reply({ error: 'That Special Edition was not found.' }, 404)
     roomCode = edition.room_code
@@ -96,12 +98,39 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (body.action === 'end') {
+    const editionId = text(body.editionId, 50)
+    // Nothing was played while it was still voting, so cancelling just removes it (and its votes).
+    const cancelled = await db.from('special_editions').delete().eq('id', editionId).eq('status', 'voting')
+    if (cancelled.error) throw cancelled.error
     const { error } = await db
       .from('special_editions')
       .update({ status: 'ended', ended_at: new Date().toISOString() })
-      .eq('id', text(body.editionId, 50))
+      .eq('id', editionId)
       .eq('status', 'running')
     if (error) throw error
+    return reply({ ok: true })
+  }
+
+  if (body.action === 'lock') {
+    const editionId = text(body.editionId, 50)
+    const { data: edition } = await db.from('special_editions').select('max_games, status').eq('id', editionId).maybeSingle()
+    if (edition?.status !== 'voting') return reply({ error: 'This Special Edition is not in the voting phase.' }, 409)
+
+    // The host's choice is the top games by vote, so at most as many as the edition lasts (10 if it runs until ended).
+    const most = edition.max_games > 0 ? edition.max_games : 10
+    const games = Array.isArray(body.games) ? [...new Set(body.games.map((g) => text(g, 40)))] : []
+    if (games.length < 1 || games.length > most || !games.every((g) => /^[a-z0-9-]{1,40}$/.test(g))) {
+      return reply({ error: `Lock in between 1 and ${most} games.` }, 400)
+    }
+    // The edition starts now: only games played from here count towards its ranking.
+    const { data, error } = await db
+      .from('special_editions')
+      .update({ games, status: 'running', started_at: new Date().toISOString() })
+      .eq('id', editionId)
+      .eq('status', 'voting')
+      .select('id')
+    if (error) throw error
+    if (!data?.length) return reply({ error: 'This Special Edition is not in the voting phase.' }, 409)
     return reply({ ok: true })
   }
 
@@ -109,13 +138,16 @@ async function handle(req: Request): Promise<Response> {
     const { data: room } = await db.from('rooms').select('code').eq('code', roomCode).maybeSingle()
     if (!room) return reply({ error: 'That room was not found.' }, 404)
 
-    const games = Array.isArray(body.games) ? [...new Set(body.games.map((g) => text(g, 40)).filter(Boolean))].slice(0, 40) : []
+    // When players vote, the games are filled in at the lock.
+    const voting = body.voting === true
+    const games = !voting && Array.isArray(body.games) ? [...new Set(body.games.map((g) => text(g, 40)).filter(Boolean))].slice(0, 40) : []
     const { error } = await db.from('special_editions').insert({
       room_code: roomCode,
       title: text(body.title, 60) || 'Special Edition',
       message: text(body.message, 140),
       prize: whole(body.prize, 1, 10_000_000, 0) || null,
       games,
+      status: voting ? 'voting' : 'running',
       max_games: whole(body.maxGames, 0, 50, 0),
       min_players: whole(body.minPlayers, 2, 12, 3),
       scoring: body.scoring === 'podium' ? 'podium' : 'standard',

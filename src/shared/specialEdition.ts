@@ -20,6 +20,8 @@ export const editionChanged = () => window.dispatchEvent(new Event(CHANGED))
 /** This room's Special Edition: the running one, or the latest one if it ended recently. Null if there is none. */
 export function useSpecialEdition(roomCode: string): Edition | null {
   const [edition, setEdition] = useState<Edition | null>(null)
+  // While players are voting for games, look more often so the host sees the lock-in on everyone's screen quickly.
+  const voting = edition?.status === 'voting'
 
   useEffect(() => {
     let cancelled = false
@@ -33,19 +35,19 @@ export function useSpecialEdition(roomCode: string): Edition | null {
         .then(({ data }) => {
           // The table may not exist yet (schema_special_edition.sql not run): that just means no edition.
           const latest = (data as Edition[] | null)?.[0] ?? null
-          const recent = latest && (latest.status === 'running' || Date.now() - Date.parse(latest.ended_at ?? latest.started_at) < SHOW_ENDED_MS)
+          const recent = latest && (latest.status === 'running' || latest.status === 'voting' || Date.now() - Date.parse(latest.ended_at ?? latest.started_at) < SHOW_ENDED_MS)
           if (!cancelled) setEdition(recent ? latest : null)
         })
     }
     load()
-    const timer = window.setInterval(load, 8000)
+    const timer = window.setInterval(load, voting ? 3000 : 8000)
     window.addEventListener(CHANGED, load)
     return () => {
       cancelled = true
       window.clearInterval(timer)
       window.removeEventListener(CHANGED, load)
     }
-  }, [roomCode])
+  }, [roomCode, voting])
 
   return edition
 }
@@ -135,6 +137,8 @@ export interface EditionRules {
   maxGames: number
   minPlayers: number
   scoring: 'standard' | 'podium'
+  /** Players vote for the games first, and the host locks in the top ones. `games` is ignored. */
+  voting?: boolean
 }
 
 export async function startEdition(passcode: string, roomCode: string, playerId: string, rules: EditionRules): Promise<void> {
@@ -144,6 +148,12 @@ export async function startEdition(passcode: string, roomCode: string, playerId:
   } catch {
     // Not saved: the passcode is asked for again next time.
   }
+  editionChanged()
+}
+
+/** The host locks in the voted games: the edition starts now, and only these games can be played. */
+export async function lockEdition(passcode: string, editionId: string, playerId: string, games: string[]): Promise<void> {
+  await call('special-edition', { action: 'lock', passcode, editionId, playerId, games })
   editionChanged()
 }
 

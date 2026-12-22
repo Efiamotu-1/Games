@@ -23,7 +23,8 @@ export interface Edition {
   max_games: number
   min_players: number
   scoring: 'standard' | 'podium'
-  status: 'running' | 'ended'
+  /** voting: the players are still choosing the games; running: games count; ended: over. */
+  status: 'voting' | 'running' | 'ended'
   started_at: string
   ended_at: string | null
 }

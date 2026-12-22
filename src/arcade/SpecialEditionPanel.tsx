@@ -17,6 +17,7 @@ export default function SpecialEditionPanel({ roomCode, playerId, edition }: { r
   const [maxGames, setMaxGames] = useState(5)
   const [minPlayers, setMinPlayers] = useState(3)
   const [scoring, setScoring] = useState<'standard' | 'podium'>('standard')
+  const [voting, setVoting] = useState(true)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -33,6 +34,9 @@ export default function SpecialEditionPanel({ roomCode, playerId, edition }: { r
       setBusy(false)
     }
   }
+
+  // While players are voting, the voting card has the host's controls.
+  if (edition?.status === 'voting') return null
 
   if (edition?.status === 'running') {
     return (
@@ -73,7 +77,7 @@ export default function SpecialEditionPanel({ roomCode, playerId, edition }: { r
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        run(() => startEdition(passcode, roomCode, playerId, { title, message, prize: amount, games, maxGames, minPlayers, scoring }))
+        run(() => startEdition(passcode, roomCode, playerId, { title, message, prize: amount, games: voting ? [] : games, maxGames, minPlayers, scoring, voting }))
       }}
       className="rounded-2xl border border-amber-400/40 bg-neutral-900/60 p-4 sm:p-5 space-y-4"
     >
@@ -95,21 +99,40 @@ export default function SpecialEditionPanel({ roomCode, playerId, edition }: { r
       </label>
 
       <div className="space-y-2">
-        <p className="text-xs text-neutral-300">Games that count (none ticked means every game)</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {ROOM_GAMES.filter((g) => !g.hidden).map((g) => (
-            <button
-              type="button"
-              key={g.id}
-              aria-pressed={games.includes(g.id)}
-              onClick={() => setGames((all) => (all.includes(g.id) ? all.filter((id) => id !== g.id) : [...all, g.id]))}
-              className={`${chip(games.includes(g.id))} text-left`}
-            >
-              {g.name}
-            </button>
-          ))}
+        <p className="text-xs text-neutral-300">Which games</p>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" aria-pressed={voting} onClick={() => setVoting(true)} className={chip(voting)}>
+            Players vote
+          </button>
+          <button type="button" aria-pressed={!voting} onClick={() => setVoting(false)} className={chip(!voting)}>
+            I choose
+          </button>
         </div>
+        <p className="text-[11px] text-neutral-500">
+          {voting
+            ? 'Everyone votes for up to 3 games and sees the ranking. You lock it in, and only the top games (as many as the number below, or 10 if it has no limit) can be played.'
+            : 'You tick the games that count. None ticked means every game.'}
+        </p>
       </div>
+
+      {!voting && (
+        <div className="space-y-2">
+          <p className="text-xs text-neutral-300">Games that count (none ticked means every game)</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {ROOM_GAMES.filter((g) => !g.hidden).map((g) => (
+              <button
+                type="button"
+                key={g.id}
+                aria-pressed={games.includes(g.id)}
+                onClick={() => setGames((all) => (all.includes(g.id) ? all.filter((id) => id !== g.id) : [...all, g.id]))}
+                className={`${chip(games.includes(g.id))} text-left`}
+              >
+                {g.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-2">
         <p className="text-xs text-neutral-300">It ends after this many games</p>
@@ -157,14 +180,14 @@ export default function SpecialEditionPanel({ roomCode, playerId, edition }: { r
           disabled={busy || amount < 1 || !passcode}
           className="flex-1 rounded-xl bg-amber-500 py-3 text-sm font-semibold text-neutral-950 hover:bg-amber-400 disabled:opacity-50"
         >
-          {busy ? 'Starting…' : `Start Special Edition${amount > 0 ? ` · ${naira(amount)}` : ''}`}
+          {busy ? 'Starting…' : `${voting ? 'Start voting' : 'Start Special Edition'}${amount > 0 ? ` · ${naira(amount)}` : ''}`}
         </button>
         <button type="button" onClick={() => setOpen(false)} className="rounded-xl border border-neutral-700 px-4 text-sm text-neutral-300 hover:border-neutral-500">
           Cancel
         </button>
       </div>
       <p className="text-[11px] text-neutral-500">
-        Once it starts, everyone in the room sees the prize and the rules, and only these games can be picked. Games played from now count towards its own ranking.
+        Everyone in the room sees the prize and the rules. Once the games are set, only those can be picked, and games played from then on count towards its own ranking.
       </p>
     </form>
   )
