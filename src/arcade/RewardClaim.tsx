@@ -7,12 +7,14 @@ import {
 } from '../shared/specialEdition'
 import type { Player } from '../shared/types'
 
-/** Shown to every player of a finished Special Edition: free airtime or data as a thank-you for playing. */
+/** Shown to every player of a finished Special Edition except the winner: free airtime or data as a thank-you for playing. */
 export default function RewardClaim({ roomCode, self, edition }: { roomCode: string; self: Player; edition: Edition }) {
   const rows = followEmails(useRoomResults(roomCode))
   const own = useMemo(() => [self.emailKey, self.deviceId, deviceId(), self.id].filter((k): k is string => !!k), [self.emailKey, self.deviceId, self.id])
   const result = rankEdition(rows, edition)
   const played = result.over && result.players >= edition.min_players && result.standings.some((s) => isWinner(s, own))
+  // The winner is paid the cash prize instead, so the airtime and data reward is for everyone else.
+  const won = result.winners.some((w) => isWinner(w, own))
 
   const [amount, setAmount] = useState<number | null>(null) // null: not known yet, 0: switched off
   const [status, setStatus] = useState<string | null | undefined>(undefined) // undefined: still asking
@@ -27,7 +29,7 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!played) return
+    if (!played || won) return
     let cancelled = false
     rewardInfo()
       .then((info) => !cancelled && setAmount(info.enabled ? info.amount : 0))
@@ -36,7 +38,7 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
     return () => {
       cancelled = true
     }
-  }, [played, edition.id, own])
+  }, [played, won, edition.id, own])
 
   // The bundles a network has at the reward price, once the player has chosen data and a network.
   useEffect(() => {
@@ -59,7 +61,7 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
     return () => window.clearInterval(timer)
   }, [status, edition.id, own])
 
-  if (!played || !amount || status === undefined) return null
+  if (!played || won || !amount || status === undefined) return null
 
   async function send(e: React.FormEvent) {
     e.preventDefault()

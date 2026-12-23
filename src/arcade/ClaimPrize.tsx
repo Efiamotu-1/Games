@@ -47,7 +47,7 @@ export default function ClaimPrize({ roomCode, self, edition }: { roomCode: stri
       <p className="text-sm font-semibold text-emerald-200">🎉 You won the Special Edition! {naira(edition.prize)} is yours.</p>
       {claim === 'paid' && <p className="text-sm text-emerald-100">Paid. Enjoy, and thank you for playing! 💚</p>}
       {claim === 'processing' && <p className="text-sm text-emerald-100">Your prize is on its way to your account. This page updates when it arrives.</p>}
-      {claim === 'pending' && <p className="text-sm text-emerald-100">Your claim is in. It will be paid to you soon.</p>}
+      {claim === 'pending' && <p className="text-sm text-emerald-100">Your claim is in. We'll send it to your account within 24 hours.</p>}
       {claim === 'failed' && <p className="text-sm text-rose-300">The payment did not go through. The host will sort it out with you, so keep this room link.</p>}
       {claim === 'rejected' && <p className="text-sm text-rose-300">This claim could not be accepted. Message the host if you think that's a mistake.</p>}
       {claim === null && !claiming && (
