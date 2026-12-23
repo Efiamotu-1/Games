@@ -11,6 +11,7 @@ import SpecialEditionBanner from './SpecialEditionBanner'
 import SpecialEditionPanel from './SpecialEditionPanel'
 import EditionVoting from './EditionVoting'
 import ClaimPrize from './ClaimPrize'
+import RewardClaim from './RewardClaim'
 import { useCanRunSpecialEdition, useSpecialEdition } from '../shared/specialEdition'
 import RoomChat from './RoomChat'
 import VoicePanel from './VoicePanel'
@@ -152,6 +153,7 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
         {edition?.status === 'voting' && self && <EditionVoting edition={edition} players={room.players} self={self} isOwner={canRunSpecialEdition} />}
         {edition && edition.status !== 'voting' && <SpecialEditionBanner roomCode={room.code} edition={edition} />}
         {edition && edition.status !== 'voting' && self && <ClaimPrize roomCode={room.code} self={self} edition={edition} />}
+        {edition && edition.status !== 'voting' && self && <RewardClaim roomCode={room.code} self={self} edition={edition} />}
 
         <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-5">
           <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">

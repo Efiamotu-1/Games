@@ -194,6 +194,56 @@ export async function submitClaim(editionId: string, own: string[], details: Cla
   return status
 }
 
+// ---- Free airtime or data for everyone who played ----
+
+export type RewardNetwork = 'mtn' | 'airtel' | 'glo' | '9mobile'
+export const REWARD_NETWORKS: { id: RewardNetwork; label: string }[] = [
+  { id: 'mtn', label: 'MTN' },
+  { id: 'airtel', label: 'Airtel' },
+  { id: 'glo', label: 'Glo' },
+  { id: '9mobile', label: '9mobile' },
+]
+export interface DataBundle {
+  code: string
+  name: string
+}
+
+/** Whether rewards are switched on, and what each one is worth (naira). */
+export async function rewardInfo(): Promise<{ enabled: boolean; amount: number }> {
+  return ask<{ enabled: boolean; amount: number }>('claim-reward', { action: 'info' })
+}
+
+/** The data bundles a network has at exactly the reward price. */
+export async function rewardBundles(network: RewardNetwork): Promise<DataBundle[]> {
+  return (await ask<{ bundles: DataBundle[] }>('claim-reward', { action: 'bundles', network })).bundles
+}
+
+/** sent / processing / failed / pending, or null if this player has not claimed. Never says which number it went to. */
+export async function rewardStatus(editionId: string, own: string[]): Promise<string | null> {
+  const { data } = await supabase.rpc('reward_claim_status', { p_edition: editionId, p_keys: own })
+  return (data as string | null) ?? null
+}
+
+export interface RewardChoice {
+  kind: 'airtime' | 'data'
+  network: RewardNetwork
+  phone: string
+  /** Data only. */
+  variationCode?: string
+}
+
+/** Asks for the reward to be sent. Throws with a reason the player can read if it cannot be. */
+export async function claimReward(editionId: string, own: string[], choice: RewardChoice): Promise<{ status: string; phone: string }> {
+  const out = await ask<{ status: string; phone: string }>('claim-reward', { action: 'claim', editionId, ownKeys: own, ...choice })
+  editionChanged()
+  return out
+}
+
+/** Asks what became of a reward that was still on its way. */
+export async function checkReward(editionId: string, own: string[]): Promise<string | null> {
+  return (await ask<{ status: string | null }>('claim-reward', { action: 'check', editionId, ownKeys: own })).status
+}
+
 /** What a Special Edition says about its own scoring, for the rules line. */
 export const scoringText = (scoring: Edition["scoring"]) =>
   scoring === 'podium' ? `Points per game: ${PODIUM.map((p, i) => `${['1st', '2nd', '3rd', '4th'][i]} ${p}`).join(', ')}, then 1.` : 'Points per game: 1 for playing, plus 1 for each player you beat.'
