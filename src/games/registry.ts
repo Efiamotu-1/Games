@@ -416,7 +416,7 @@ export const GAMES: GameDefinition[] = [
     id: 'liars-challenge',
     name: "Liar's Challenge",
     tagline: 'Make a claim, true or made up. Everyone else decides whether you are lying.',
-    minPlayers: 3,
+    minPlayers: 2,
     available: true,
     supportsSolo: false,
     soloComponent: null,
