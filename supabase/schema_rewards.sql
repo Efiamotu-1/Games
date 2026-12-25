@@ -1,4 +1,4 @@
--- Free airtime or data for everyone who played a Special Edition, paid through VTpass. Run once in the Supabase SQL
+-- Free airtime or data for everyone who played a Special Edition, paid through the Flutterwave Bills API. Run once in the Supabase SQL
 -- Editor, after schema_special_edition.sql.
 --
 -- Phone numbers are private: this table has no policies, so the app's key can neither read nor write it. Only the
@@ -6,8 +6,8 @@
 --
 -- Claim states:
 --   pending     created, nothing sent yet.
---   processing  sent to VTpass, no final answer yet. Do NOT also send it by hand until you have checked VTpass.
---   sent        VTpass delivered it.
+--   processing  sent to Flutterwave, no final answer yet. Do NOT also send it by hand until you have checked Flutterwave.
+--   sent        Flutterwave delivered it.
 --   failed      refused (wrong number, low wallet ...). The player may try again. See note.
 
 create table if not exists reward_claims (
@@ -27,7 +27,7 @@ create table if not exists reward_claims (
   status text not null default 'pending' check (status in ('pending', 'processing', 'sent', 'failed')),
   -- What happened, in plain words, for you to read.
   note text not null default '',
-  -- The id VTpass knows the latest try by (a new one for each try), and how many tries there have been.
+  -- The reference Flutterwave knows the latest try by (a new one for each try), and how many tries there have been.
   request_id text not null default '',
   attempts int not null default 0,
   created_at timestamptz not null default now(),

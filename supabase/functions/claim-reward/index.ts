@@ -2,20 +2,22 @@
 //
 // It checks, on the server, that the edition is over, enough players took part, and that the person asking really
 // played in it (it works the ranking out itself from the room's results). Then it saves their phone number, privately,
-// and buys the airtime or data bundle through VTpass. One reward per player and per phone number.
+// and buys the airtime or data bundle through the Flutterwave Bills API. One reward per player and per phone number.
+// (It used to be VTpass; that code is still here, commented out.)
 //
-// The amount is always the server's own, never the app's, and a data bundle is only accepted if VTpass lists it at
+// The amount is always the server's own, never the app's, and a data bundle is only accepted if Flutterwave lists it at
 // exactly that price.
 //
 // Actions (body.action):
 //   info     -> { enabled, amount }          whether rewards are switched on, and the worth of each one
 //   bundles  -> { bundles: [{code, name}] }  the data bundles a network has at exactly that price
 //   claim    -> { ok: true, status, phone }  sends the reward
-//   check    -> { ok: true, status }         asks VTpass what became of a reward that was still on its way
+//   check    -> { ok: true, status }         asks Flutterwave what became of a reward that was still on its way
 //
 // Secrets (supabase secrets set NAME=value):
-//   VTPASS_API_KEY, VTPASS_PUBLIC_KEY, VTPASS_SECRET_KEY   from your VTpass profile, API Keys tab. Without them rewards are off.
-//   VTPASS_SANDBOX      "true" to use the sandbox (sandbox keys, nothing real is sent). Default: live.
+//   FLW_SECRET_KEY      your Flutterwave secret key (FLWSECK-...), Dashboard > Settings > API keys. A test-mode key buys nothing
+//                       real; a live key spends your Flutterwave balance. Without it rewards are off.
+//   (VTPASS_API_KEY, VTPASS_PUBLIC_KEY, VTPASS_SECRET_KEY, VTPASS_SANDBOX: VTpass is switched off, these are not read.)
 //   REWARD_NAIRA        what each reward is worth, in naira (airtime of that amount, or a bundle priced at it). Default 500.
 //                       Set 0 to switch rewards off.
 //   REWARD_MAX_CLAIMS   most rewards for one edition: a cap on what it can cost you. Default 100.
@@ -26,8 +28,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { editionResult, isWinner, type Edition, type PrizeRow, type EditionResult } from '../_shared/prizeRanking.ts'
 import {
-  NETWORKS, bundlesFor, isNetwork, localPhone, maskPhone, normalisePhone, requestId, runReward, settleReward,
-  type Bundle, type Kind, type Network, type PayCall, type RequeryCall, type VtResult,
+  NETWORKS, airtimeItem, bundlesFor, isNetwork, localPhone, maskPhone, normalisePhone, payBody, requestId, runReward, settleReward, splitCode,
+  type Bundle, type FlwItem, type Kind, type Network, type PayCall, type RequeryCall, type RewardPatch, type VtResult,
 } from '../_shared/reward.ts'
 
 const cors = {
@@ -49,34 +51,75 @@ Deno.serve(async (req) => {
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 
-const API_KEY = Deno.env.get('VTPASS_API_KEY')
-const PUBLIC_KEY = Deno.env.get('VTPASS_PUBLIC_KEY')
-const SECRET_KEY = Deno.env.get('VTPASS_SECRET_KEY')
-const HOST = Deno.env.get('VTPASS_SANDBOX') === 'true' ? 'https://sandbox.vtpass.com' : 'https://vtpass.com'
+const FLW_KEY = Deno.env.get('FLW_SECRET_KEY')
+const HOST = 'https://api.flutterwave.com'
 const AMOUNT = Math.max(0, Math.floor(Number(Deno.env.get('REWARD_NAIRA') ?? '500') || 0))
 const MAX_CLAIMS = Math.max(1, Math.floor(Number(Deno.env.get('REWARD_MAX_CLAIMS') ?? '100') || 100))
-const enabled = !!API_KEY && !!PUBLIC_KEY && !!SECRET_KEY && AMOUNT > 0
+const enabled = !!FLW_KEY && AMOUNT > 0
 
 async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<VtResult> {
-  // VTpass: reading uses the api key and public key, buying and checking use the api key and secret key.
-  const headers: Record<string, string> = { 'api-key': API_KEY!, ...(method === 'GET' ? { 'public-key': PUBLIC_KEY! } : { 'secret-key': SECRET_KEY!, 'Content-Type': 'application/json' }) }
+  const headers: Record<string, string> = { Authorization: `Bearer ${FLW_KEY}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }
   const res = await fetch(`${HOST}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(25_000) })
   return { status: res.status, body: await res.json().catch(() => null) }
 }
-const pay: PayCall = (body) => call('POST', '/api/pay', body)
-const requery: RequeryCall = (id) => call('POST', '/api/requery', { request_id: id })
+const pay: PayCall = (r) => call('POST', `/v3/billers/${encodeURIComponent(r.billerCode)}/items/${encodeURIComponent(r.itemCode)}/payment`, payBody(r))
+const requery: RequeryCall = (reference) => call('GET', `/v3/bills/${encodeURIComponent(reference)}?verbose=1`)
 
-const bundleCache = new Map<string, { at: number; bundles: Bundle[] }>()
-/** The bundles a network has at exactly the reward price. */
-async function bundles(network: Network): Promise<Bundle[]> {
-  const hit = bundleCache.get(network)
-  if (hit && Date.now() - hit.at < 3600_000) return hit.bundles
-  const res = await call('GET', `/api/service-variations?serviceID=${NETWORKS[network].data}`)
-  if (res.status !== 200) throw new Error(`Could not load the ${network} bundles.`)
-  const list = bundlesFor(res.body, AMOUNT)
-  bundleCache.set(network, { at: Date.now(), bundles: list })
-  return list
+const cache = new Map<string, { at: number; items: FlwItem[] }>()
+/** Every bill item Flutterwave sells for a network, in one category (AIRTIME or MOBILEDATA). Cached for an hour. */
+async function itemsOf(category: 'AIRTIME' | 'MOBILEDATA', network: Network): Promise<FlwItem[]> {
+  const key = `${category}:${network}`
+  const hit = cache.get(key)
+  if (hit && Date.now() - hit.at < 3600_000) return hit.items
+  const billers = await call('GET', `/v3/bills/${category}/billers?country=NG`)
+  if (billers.status !== 200 || !Array.isArray(billers.body?.data)) throw new Error(`Could not load the ${category} billers.`)
+  const mine = (billers.body.data as { biller_code?: string; name?: string; short_name?: string }[]).filter(
+    (b) => typeof b.biller_code === 'string' && NETWORKS[network].match.test(`${b.name ?? ''} ${b.short_name ?? ''}`),
+  )
+  const items: FlwItem[] = []
+  for (const b of mine) {
+    const res = await call('GET', `/v3/billers/${encodeURIComponent(b.biller_code!)}/items`)
+    if (res.status !== 200 || !Array.isArray(res.body?.data)) throw new Error(`Could not load the items of ${b.biller_code}.`)
+    items.push(...(res.body.data as FlwItem[]).map((it) => ({ ...it, biller_code: it.biller_code ?? b.biller_code })))
+  }
+  cache.set(key, { at: Date.now(), items })
+  return items
 }
+
+/** The data bundles a network has at exactly the reward price. */
+async function bundles(network: Network): Promise<Bundle[]> {
+  return bundlesFor(await itemsOf('MOBILEDATA', network), AMOUNT)
+}
+
+// VTPASS (switched off). To go back to it: restore this, and the old payBody/classify/requestId in reward.ts.
+// const API_KEY = Deno.env.get('VTPASS_API_KEY')
+// const PUBLIC_KEY = Deno.env.get('VTPASS_PUBLIC_KEY')
+// const SECRET_KEY = Deno.env.get('VTPASS_SECRET_KEY')
+// const HOST = Deno.env.get('VTPASS_SANDBOX') === 'true' ? 'https://sandbox.vtpass.com' : 'https://vtpass.com'
+// const AMOUNT = Math.max(0, Math.floor(Number(Deno.env.get('REWARD_NAIRA') ?? '500') || 0))
+// const MAX_CLAIMS = Math.max(1, Math.floor(Number(Deno.env.get('REWARD_MAX_CLAIMS') ?? '100') || 100))
+// const enabled = !!API_KEY && !!PUBLIC_KEY && !!SECRET_KEY && AMOUNT > 0
+//
+// async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<VtResult> {
+//   // VTpass: reading uses the api key and public key, buying and checking use the api key and secret key.
+//   const headers: Record<string, string> = { 'api-key': API_KEY!, ...(method === 'GET' ? { 'public-key': PUBLIC_KEY! } : { 'secret-key': SECRET_KEY!, 'Content-Type': 'application/json' }) }
+//   const res = await fetch(`${HOST}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(25_000) })
+//   return { status: res.status, body: await res.json().catch(() => null) }
+// }
+// const pay: PayCall = (body) => call('POST', '/api/pay', body)
+// const requery: RequeryCall = (id) => call('POST', '/api/requery', { request_id: id })
+//
+// const bundleCache = new Map<string, { at: number; bundles: Bundle[] }>()
+// /** The bundles a network has at exactly the reward price. * /
+// async function bundles(network: Network): Promise<Bundle[]> {
+//   const hit = bundleCache.get(network)
+//   if (hit && Date.now() - hit.at < 3600_000) return hit.bundles
+//   const res = await call('GET', `/api/service-variations?serviceID=${NETWORKS[network].data}`)
+//   if (res.status !== 200) throw new Error(`Could not load the ${network} bundles.`)
+//   const list = bundlesFor(res.body, AMOUNT)
+//   bundleCache.set(network, { at: Date.now(), bundles: list })
+//   return list
+// }
 
 type Claim = { id: string; status: string; attempts: number; request_id: string }
 
@@ -136,13 +179,13 @@ async function handle(req: Request): Promise<Response> {
     .maybeSingle<Claim>()
   if (lookupError) throw lookupError
 
-  const mover = (id: string) => async (from: string[], patch: Record<string, unknown>) => {
+  const mover = (id: string) => async (from: string[], patch: RewardPatch) => {
     const { data, error } = await db.from('reward_claims').update(patch).eq('id', id).in('status', from).select('id')
     if (error) throw error
     return !!data && data.length > 0
   }
 
-  // ---- check: ask VTpass about a reward that was still on its way. Never sends anything. ----
+  // ---- check: ask Flutterwave about a reward that was still on its way. Never sends anything. ----
   if (body.action === 'check') {
     if (!existing) return reply({ ok: true, status: null })
     if (existing.status !== 'processing' || !existing.request_id) return reply({ ok: true, status: existing.status })
@@ -157,7 +200,7 @@ async function handle(req: Request): Promise<Response> {
   if (!isNetwork(body.network)) return reply({ error: 'Choose your network.' }, 400)
   const network: Network = body.network
 
-  // A data bundle is only accepted if VTpass lists it for this network at exactly the reward price.
+  // A data bundle is only accepted if Flutterwave lists it for this network at exactly the reward price.
   let bundle: Bundle | undefined
   if (kind === 'data') {
     let list: Bundle[]
@@ -195,9 +238,21 @@ async function handle(req: Request): Promise<Response> {
     claim = created
   }
 
+  // Where to pay: the chosen bundle's own codes, or the network's airtime item.
+  let target = bundle ? splitCode(bundle.code) : null
+  if (kind === 'airtime') {
+    try {
+      target = airtimeItem(await itemsOf('AIRTIME', network), AMOUNT)
+    } catch (e) {
+      console.error('airtime lookup failed', e)
+      return reply({ error: 'Could not reach the airtime service right now. Please try again in a minute.' }, 503)
+    }
+  }
+  if (!target) return reply({ error: `Airtime and data for ${NETWORKS[network].label} are not available right now.` }, 503)
+
   const attempt = claim.attempts + 1
   const status = await runReward(
-    { kind, network, phone: localPhone(phone), amountNaira: AMOUNT, variationCode: bundle?.code, requestId: requestId(new Date(), claim.id, attempt) },
+    { kind, network, phone: localPhone(phone), amountNaira: AMOUNT, billerCode: target.biller, itemCode: target.item, requestId: requestId(claim.id, attempt) },
     attempt,
     pay,
     mover(claim.id),
