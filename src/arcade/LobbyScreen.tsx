@@ -220,6 +220,7 @@ export default function LobbyScreen({ game, room, roomCode, notice, onRoomReady,
 
         <GamePicker
           current={game}
+          roomCode={currentRoom.code}
           // During a running Special Edition only its games can be picked.
           allowed={edition?.status === 'running' && edition.games.length > 0 ? edition.games : undefined}
           isHost={controls}
