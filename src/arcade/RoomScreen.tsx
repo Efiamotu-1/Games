@@ -12,7 +12,7 @@ import { SpecialEditionPill } from './SpecialEditionBanner'
 import { useSpecialEdition } from '../shared/specialEdition'
 import { useRoom } from '../shared/useRoom'
 import { useRoomUpkeep } from '../shared/useRoomUpkeep'
-import { EVENT, useRoomPromo } from '../shared/promo'
+import { EVENT } from '../shared/promo'
 import { emailKey } from '../shared/email'
 import { OWNER_EMAIL } from '../shared/specialEdition'
 import { getOrCreatePlayerId, isOwnRoom } from '../shared/identity'
@@ -104,7 +104,6 @@ export default function RoomScreen({
   }, [roomCode, joined, inLobby, isHost, ownerEmailKey, selfId])
 
   useRoomUpkeep(room, selfId, joined)
-  useRoomPromo(room?.players.length ?? 0)
 
   // The sound button is outside the lobby/game switch, so the music carries on from one to the other.
   return (

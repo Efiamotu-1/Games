@@ -180,12 +180,16 @@ async function handle(req: Request): Promise<Response> {
   const player = result.standings.find((s) => isWinner(s, ownKeys))
   if (!player) return reply({ error: 'Only players who took part in this Special Edition can claim a reward.' }, 403)
 
-  const { data: existing, error: lookupError } = await db
-    .from('reward_claims')
-    .select('id, status, attempts, request_id')
-    .eq('edition_id', edition.id)
-    .eq('player_key', player.key)
-    .maybeSingle<Claim>()
+  // This player's own claim, found by the key the ranking knows them by, or by any other key their results were
+  // written under (so signing in by email or switching devices doesn't lose it).
+  const keys = [...new Set([player.key, ...player.aliases, ...ownKeys])]
+  const findClaim = async (): Promise<{ data: Claim | null; error: { message: string } | null }> => {
+    const byKey = await db.from('reward_claims').select('id, status, attempts, request_id').eq('edition_id', edition.id).eq('player_key', player.key).maybeSingle<Claim>()
+    if (byKey.error || byKey.data) return byKey
+    const byAlias = await db.from('reward_claims').select('id, status, attempts, request_id').eq('edition_id', edition.id).overlaps('aliases', keys).limit(1)
+    return { data: (byAlias.data?.[0] as Claim | undefined) ?? null, error: byAlias.error }
+  }
+  const { data: existing, error: lookupError } = await findClaim()
   if (lookupError) throw lookupError
 
   const mover = (id: string) => async (from: string[], patch: RewardPatch) => {
@@ -230,7 +234,7 @@ async function handle(req: Request): Promise<Response> {
     if (existing.status === 'processing') return reply({ ok: true, status: await settleReward(existing.request_id, requery, mover(existing.id)), phone: maskPhone(phone) })
     // A claim that failed (or never started): the player may fix the number or switch and try again.
     const { error } = await db.from('reward_claims').update(details).eq('id', existing.id).in('status', ['pending', 'failed'])
-    if (error?.code === '23505') return reply({ error: 'That number has already been used for this Special Edition.' }, 409)
+    if (error?.code === '23505') return reply({ error: 'That number has already been used by another player in this Special Edition. Please use a different number.' }, 409)
     if (error) throw error
     claim = existing
   } else {
@@ -243,7 +247,13 @@ async function handle(req: Request): Promise<Response> {
       .insert({ edition_id: edition.id, room_code: edition.room_code, player_key: player.key, aliases: player.aliases, nickname: player.nickname, amount: AMOUNT, ...details })
       .select('id, status, attempts, request_id')
       .single<Claim>()
-    if (error?.code === '23505') return reply({ error: 'That number, or this player, has already claimed a reward for this Special Edition.' }, 409)
+    if (error?.code === '23505') {
+      // Either this player already has a claim (a second tap, another tab): tell them it is on its way.
+      const again = await findClaim()
+      if (again.data) return reply({ ok: true, status: again.data.status, phone: maskPhone(phone) })
+      // Or the number belongs to someone else's claim.
+      return reply({ error: 'That number has already been used by another player in this Special Edition. Please use a different number.' }, 409)
+    }
     if (error) throw error
     claim = created
   }
