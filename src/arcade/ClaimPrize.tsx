@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { deviceId } from '../shared/identity'
 import { followEmails, useRoomResults } from '../shared/ranking'
-import { claimStatus, fetchBanks, isWinner, naira, rankEdition, resolveAccount, submitClaim, type Bank, type Edition } from '../shared/specialEdition'
+import { emailKey } from '../shared/email'
+import { OWNER_EMAIL, claimStatus, fetchBanks, isWinner, naira, rankEdition, resolveAccount, submitClaim, type Bank, type Edition } from '../shared/specialEdition'
 import type { Player } from '../shared/types'
 
 /** Shown to the winner once the Special Edition is over: lets them claim the prize. */
@@ -13,7 +14,19 @@ export default function ClaimPrize({ roomCode, self, edition }: { roomCode: stri
   const own = useMemo(() => [self.emailKey, self.deviceId, deviceId(), self.id].filter((k): k is string => !!k), [self.emailKey, self.deviceId, self.id])
 
   const result = rankEdition(rows, edition)
-  const mine = result.over && result.players >= edition.min_players && result.winners.some((w) => isWinner(w, own))
+
+  // The one person who can run a Special Edition is not meant to take the prize: if they top the ranking, everyone is told about the rematch.
+  const [ownerKey, setOwnerKey] = useState<string | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    emailKey(roomCode, OWNER_EMAIL).then((k) => !cancelled && setOwnerKey(k))
+    return () => {
+      cancelled = true
+    }
+  }, [roomCode])
+  const ownerWon = !!ownerKey && result.over && result.winners.length === 1 && result.winners[0].aliases.includes(ownerKey)
+
+  const mine = !ownerWon && result.over && result.players >= edition.min_players && result.winners.some((w) => isWinner(w, own))
 
   useEffect(() => {
     if (!mine) return
@@ -33,6 +46,16 @@ export default function ClaimPrize({ roomCode, self, edition }: { roomCode: stri
 
   if (result.over && result.players < edition.min_players) {
     return <p className="text-center text-sm text-amber-100/70">Not enough players took part to award the prize ({result.players} of {edition.min_players}).</p>
+  }
+  if (ownerWon) {
+    return (
+      <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-center space-y-1">
+        <p className="text-sm font-semibold text-amber-200">🔁 There will be a rematch</p>
+        <p className="text-sm text-amber-100/80">
+          The host topped this Special Edition, so we'll play again to pick a neutral winner. The rematch is on New Year's Day, unless the players agree on another time.
+        </p>
+      </div>
+    )
   }
   if (!mine) {
     return result.over && result.winners[0] ? (
