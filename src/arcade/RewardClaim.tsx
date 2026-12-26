@@ -79,7 +79,7 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
       {status === 'processing' && <p className="text-sm text-sky-100">Your reward is on its way. This updates by itself. If it has not arrived after a few minutes, tell the host.</p>}
       {status === 'pending' && (
         <p className="text-sm text-sky-100">
-          ✅ We've got your details{sentTo ? ` (${sentTo})` : ''}. Your {naira(amount)} {kind === 'data' ? 'data' : 'airtime'} will be sent to you soon. Thank you for playing! 💙
+          ✅ Thank you for playing! You will receive your {naira(amount)} reward shortly. 💙
         </p>
       )}
       {status !== 'sent' && status !== 'processing' && status !== 'pending' && (
