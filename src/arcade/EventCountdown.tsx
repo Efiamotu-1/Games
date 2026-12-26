@@ -1,10 +1,17 @@
-import { EVENT, eventIsOn, eventWhen, timeLeft } from '../shared/promo'
+import { useEffect } from 'react'
+import { EVENT, eventHasStarted, eventIsOn, eventWhen, timeLeft } from '../shared/promo'
+import { ensureEventRoom } from '../shared/roomApi'
 import { useNow } from '../shared/useNow'
 
 /** On the home screen: a live countdown to the event, then "happening now" while it runs. */
-export default function EventCountdown() {
+export default function EventCountdown({ onJoin }: { onJoin: () => void }) {
   const now = useNow(1000)
-  if (!eventIsOn(now)) return null
+  const on = eventIsOn(now)
+  // The room is made ahead of the start, so it is already there when the timer runs out.
+  useEffect(() => {
+    if (on) ensureEventRoom(EVENT.roomCode).catch(() => {})
+  }, [on])
+  if (!on) return null
   const left = timeLeft(now)
   const parts = left
     ? [
@@ -30,6 +37,14 @@ export default function EventCountdown() {
         </div>
       ) : (
         <p className="text-2xl font-bold text-amber-100">Happening now!</p>
+      )}
+      {eventHasStarted(now) && (
+        <button
+          onClick={onJoin}
+          className="rounded-2xl bg-amber-400 px-6 py-3 text-sm font-bold text-neutral-950 shadow-[0_0_30px_-6px_rgba(251,191,36,0.8)] transition-colors hover:bg-amber-300"
+        >
+          ⭐ Join {EVENT.title}
+        </button>
       )}
       <p className="text-xs text-amber-100/70">{EVENT.blurb}</p>
     </div>

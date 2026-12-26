@@ -12,9 +12,11 @@ import { SpecialEditionPill } from './SpecialEditionBanner'
 import { useSpecialEdition } from '../shared/specialEdition'
 import { useRoom } from '../shared/useRoom'
 import { useRoomUpkeep } from '../shared/useRoomUpkeep'
-import { useRoomPromo } from '../shared/promo'
+import { EVENT, useRoomPromo } from '../shared/promo'
+import { emailKey } from '../shared/email'
+import { OWNER_EMAIL } from '../shared/specialEdition'
 import { getOrCreatePlayerId, isOwnRoom } from '../shared/identity'
-import { claimHost, makeHost, removePlayer, returnRoomToLobby, setPlayerMuted, sitOut } from '../shared/roomApi'
+import { claimHost, ensureEventRoom, makeHost, removePlayer, returnRoomToLobby, setPlayerMuted, sitOut } from '../shared/roomApi'
 import { leaveVoice } from '../shared/voice'
 import { isTouchOnly } from '../shared/touch'
 import type { Room } from '../shared/types'
@@ -81,6 +83,25 @@ export default function RoomScreen({
     reclaimed.current = true
     if (!isHost) makeHost(roomCode, selfId).catch(() => {})
   }, [joined, inLobby, isHost, roomCode, selfId])
+
+  // The Special Edition room is made ahead of time, so a link to it works even if nobody opened the home page first.
+  useEffect(() => {
+    if (roomCode === EVENT.roomCode) ensureEventRoom(EVENT.roomCode).catch(() => {})
+  }, [roomCode])
+
+  // Nobody made the Special Edition room, so the first person in runs it. When the owner arrives (and has added their
+  // email in the lobby) the controls pass to them, and only in the lobby, never in the middle of a game.
+  const ownerEmailKey = self?.emailKey
+  useEffect(() => {
+    if (roomCode !== EVENT.roomCode || !joined || !inLobby || isHost || !ownerEmailKey || !selfId) return
+    let cancelled = false
+    emailKey(roomCode, OWNER_EMAIL).then((owner) => {
+      if (!cancelled && owner === ownerEmailKey) makeHost(roomCode, selfId).catch(() => {})
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [roomCode, joined, inLobby, isHost, ownerEmailKey, selfId])
 
   useRoomUpkeep(room, selfId, joined)
   useRoomPromo(room?.players.length ?? 0)

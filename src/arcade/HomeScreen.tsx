@@ -7,9 +7,10 @@ interface HomeScreenProps {
   onPlaySolo: (gameId: string) => void
   onPlayWithFriends: (gameId: string) => void
   onStartRoom: () => void
+  onJoinEvent: () => void
 }
 
-export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom }: HomeScreenProps) {
+export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom, onJoinEvent }: HomeScreenProps) {
   // Subscribing re-renders this screen when the switch flips, so the card appears or disappears at once.
   const truthOrDare = useTruthOrDareEnabled()
   return (
@@ -49,7 +50,7 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom 
       </header>
 
       <main className="w-full max-w-4xl flex-1 space-y-6 sm:space-y-8">
-        <EventCountdown />
+        <EventCountdown onJoin={onJoinEvent} />
         <div className="text-center space-y-2">
           <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight">We&apos;re bored. Open Party Arcade.</h1>
           <p className="text-sm sm:text-base text-neutral-400">Pick a game, invite friends, and keep score.</p>

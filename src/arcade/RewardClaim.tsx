@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { deviceId } from '../shared/identity'
 import { followEmails, useRoomResults } from '../shared/ranking'
 import {
-  REWARD_NETWORKS, checkReward, claimReward, isWinner, naira, rankEdition, rewardBundles, rewardInfo, rewardStatus,
-  type DataBundle, type Edition, type RewardNetwork,
+  REWARD_NETWORKS, checkReward, claimReward, isWinner, naira, rankEdition, rewardInfo, rewardStatus,
+  type Edition, type RewardNetwork,
 } from '../shared/specialEdition'
 import type { Player } from '../shared/types'
 
@@ -22,8 +22,6 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
 
   const [kind, setKind] = useState<'airtime' | 'data'>('airtime')
   const [network, setNetwork] = useState<RewardNetwork | null>(null)
-  const [bundles, setBundles] = useState<DataBundle[] | null | undefined>(undefined) // undefined: loading, null: could not load
-  const [bundle, setBundle] = useState('')
   const [phone, setPhone] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,20 +38,6 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
     }
   }, [played, won, edition.id, own])
 
-  // The bundles a network has at the reward price, once the player has chosen data and a network.
-  useEffect(() => {
-    setBundle('')
-    if (kind !== 'data' || !network) return
-    let cancelled = false
-    setBundles(undefined)
-    rewardBundles(network)
-      .then((list) => !cancelled && (setBundles(list), list.length === 1 && setBundle(list[0].code)))
-      .catch(() => !cancelled && setBundles(null))
-    return () => {
-      cancelled = true
-    }
-  }, [kind, network])
-
   // While the reward is on its way, ask what became of it so "sent" appears by itself.
   useEffect(() => {
     if (status !== 'processing') return
@@ -69,7 +53,7 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
     setBusy(true)
     setError(null)
     try {
-      const out = await claimReward(edition.id, own, { kind, network, phone, variationCode: kind === 'data' ? bundle : undefined })
+      const out = await claimReward(edition.id, own, { kind, network, phone })
       setStatus(out.status)
       setSentTo(out.phone)
     } catch (err) {
@@ -80,7 +64,7 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
   }
 
   const what = kind === 'data' ? 'data' : 'airtime'
-  const ready = !!network && phone.replace(/\D/g, '').length >= 10 && (kind === 'airtime' || !!bundle)
+  const ready = !!network && phone.replace(/\D/g, '').length >= 10
   const chip = (on: boolean) =>
     `rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${on ? 'border-sky-400 bg-sky-400/20 text-sky-100' : 'border-neutral-700 text-neutral-300 hover:border-neutral-500'}`
 
@@ -93,7 +77,12 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
         </p>
       )}
       {status === 'processing' && <p className="text-sm text-sky-100">Your reward is on its way. This updates by itself. If it has not arrived after a few minutes, tell the host.</p>}
-      {status !== 'sent' && status !== 'processing' && (
+      {status === 'pending' && (
+        <p className="text-sm text-sky-100">
+          ✅ We've got your details{sentTo ? ` (${sentTo})` : ''}. Your {naira(amount)} {kind === 'data' ? 'data' : 'airtime'} will be sent to you soon. Thank you for playing! 💙
+        </p>
+      )}
+      {status !== 'sent' && status !== 'processing' && status !== 'pending' && (
         <form onSubmit={send} className="space-y-3 text-left">
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setKind('airtime')} className={chip(kind === 'airtime')}>
@@ -113,23 +102,6 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
               ))}
             </div>
           </div>
-          {kind === 'data' && network && (
-            <div>
-              <p className="mb-1 text-xs text-neutral-300">Choose your data bundle</p>
-              {bundles === undefined && <p className="text-xs text-sky-100/70">Loading bundles…</p>}
-              {bundles === null && <p className="text-xs text-rose-300">Could not load the bundles. Try again, or choose airtime.</p>}
-              {bundles && bundles.length === 0 && <p className="text-xs text-amber-200">{REWARD_NETWORKS.find((n) => n.id === network)?.label} has no data bundle at {naira(amount)}. Please choose airtime instead.</p>}
-              {bundles && bundles.length > 0 && (
-                <div className="space-y-2">
-                  {bundles.map((b) => (
-                    <button key={b.code} type="button" onClick={() => setBundle(b.code)} className={`${chip(bundle === b.code)} w-full text-left`}>
-                      {b.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
           <label className="block text-xs text-neutral-300">
             Phone number to receive the {what}
             <input
@@ -145,9 +117,9 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
           {status === 'failed' && !error && <p className="text-xs text-rose-300">The last try did not go through. Check the number and the network, then try again.</p>}
           {error && <p className="text-xs text-rose-300">{error}</p>}
           <button disabled={busy || !ready} className="w-full rounded-xl bg-sky-500 py-2.5 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-50">
-            {busy ? 'Sending…' : `Send my ${naira(amount)} ${what}`}
+            {busy ? 'Saving…' : `Claim my ${naira(amount)} ${what}`}
           </button>
-          <p className="text-[11px] text-neutral-400">One per player. Pick the network the number is on right now, or it may not arrive. Your number is only used to send this.</p>
+          <p className="text-[11px] text-neutral-400">One per player. Pick the network the number is on right now, or it may not arrive. We send it to you by hand, so it can take a little while. Your number is only used to send this.</p>
         </form>
       )}
     </div>

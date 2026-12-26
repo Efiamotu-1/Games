@@ -5,7 +5,8 @@
 -- claim-reward Edge Function (service role) can.
 --
 -- Claim states:
---   pending     created, nothing sent yet.
+--   pending     collected: the player's network, number and choice are saved and nobody has sent it yet. This is the
+--               state every claim is left in while rewards are collect-only (the default): send it by hand, then mark it sent.
 --   processing  sent to Flutterwave, no final answer yet. Do NOT also send it by hand until you have checked Flutterwave.
 --   sent        Flutterwave delivered it.
 --   failed      refused (wrong number, low wallet ...). The player may try again. See note.
@@ -51,3 +52,7 @@ grant execute on function reward_claim_status(uuid, text[]) to anon, authenticat
 --   select c.created_at, e.title, c.nickname, c.phone, c.kind, c.network, c.bundle_name, c.amount, c.status, c.note, c.request_id
 --     from reward_claims c join special_editions e on e.id = c.edition_id order by c.created_at desc;
 --   Cost so far per edition:  select edition_id, count(*), sum(amount) from reward_claims where status in ('sent','processing') group by 1;
+--   To send by hand: every claim still waiting to be sent, oldest first
+--     select c.id, c.created_at, c.room_code, c.nickname, c.network, c.phone, c.kind, c.amount, c.note
+--       from reward_claims c where c.status = 'pending' order by c.created_at;
+--   Then, once sent:  update reward_claims set status = 'sent', sent_at = now() where id = '<the id above>';

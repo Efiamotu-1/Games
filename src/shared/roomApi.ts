@@ -132,6 +132,16 @@ export async function createRoomOnServer(gameId: string, hostId: string, hostNic
   return room
 }
 
+/**
+ * Makes sure the Special Edition room exists, with nobody in it yet. Safe to call as often as you like, from any
+ * device: if it is already there the database says so and nothing changes. Whoever joins first runs it, until the
+ * owner arrives and takes over (see RoomScreen).
+ */
+export async function ensureEventRoom(code: string): Promise<void> {
+  const { error } = await supabase.from('rooms').insert({ code, game_id: 'typing-wars', status: 'lobby' })
+  if (error && error.code !== '23505') throw error
+}
+
 export async function joinRoomOnServer(code: string, playerId: string, nickname: string): Promise<Room> {
   const room = await fetchRoom(code)
   if (!room) throw new Error('Room not found')

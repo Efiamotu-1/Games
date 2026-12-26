@@ -8,6 +8,12 @@
 // The amount is always the server's own, never the app's, and a data bundle is only accepted if Flutterwave lists it at
 // exactly that price.
 //
+// COLLECT-ONLY (the default): nothing is bought. The player's network, number and choice of airtime or data are saved
+// as a "pending" claim, privately, and you send it by hand. Read them with the query at the bottom of
+// schema_rewards.sql, then mark each one sent:  update reward_claims set status = 'sent', sent_at = now() where id = '...';
+// To buy it automatically instead (Flutterwave, needs FLW_SECRET_KEY and a fixed IP that is whitelisted there):
+//   supabase secrets set REWARD_AUTO_SEND=true
+//
 // Actions (body.action):
 //   info     -> { enabled, amount }          whether rewards are switched on, and the worth of each one
 //   bundles  -> { bundles: [{code, name}] }  the data bundles a network has at exactly that price
@@ -15,7 +21,8 @@
 //   check    -> { ok: true, status }         asks Flutterwave what became of a reward that was still on its way
 //
 // Secrets (supabase secrets set NAME=value):
-//   FLW_SECRET_KEY      your Flutterwave secret key (FLWSECK-...), Dashboard > Settings > API keys. A test-mode key buys nothing
+//   REWARD_AUTO_SEND    "true" to buy the airtime or data automatically. Default: off, rewards are only collected.
+//   FLW_SECRET_KEY      (only with REWARD_AUTO_SEND) your Flutterwave secret key (FLWSECK-...), Dashboard > Settings > API keys. A test-mode key buys nothing
 //                       real; a live key spends your Flutterwave balance. Without it rewards are off.
 //   (VTPASS_API_KEY, VTPASS_PUBLIC_KEY, VTPASS_SECRET_KEY, VTPASS_SANDBOX: VTpass is switched off, these are not read.)
 //   REWARD_NAIRA        what each reward is worth, in naira (airtime of that amount, or a bundle priced at it). Default 500.
@@ -55,7 +62,8 @@ const FLW_KEY = Deno.env.get('FLW_SECRET_KEY')
 const HOST = 'https://api.flutterwave.com'
 const AMOUNT = Math.max(0, Math.floor(Number(Deno.env.get('REWARD_NAIRA') ?? '500') || 0))
 const MAX_CLAIMS = Math.max(1, Math.floor(Number(Deno.env.get('REWARD_MAX_CLAIMS') ?? '100') || 100))
-const enabled = !!FLW_KEY && AMOUNT > 0
+const AUTO_SEND = Deno.env.get('REWARD_AUTO_SEND') === 'true'
+const enabled = AMOUNT > 0 && (!AUTO_SEND || !!FLW_KEY)
 
 async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<VtResult> {
   const headers: Record<string, string> = { Authorization: `Bearer ${FLW_KEY}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }
@@ -137,6 +145,7 @@ async function handle(req: Request): Promise<Response> {
   if (!enabled) return reply({ error: 'Rewards are not switched on yet.' }, 503)
 
   if (body.action === 'bundles') {
+    if (!AUTO_SEND) return reply({ bundles: [] })
     if (!isNetwork(body.network)) return reply({ error: 'Choose a network.' }, 400)
     try {
       return reply({ bundles: await bundles(body.network) })
@@ -188,7 +197,7 @@ async function handle(req: Request): Promise<Response> {
   // ---- check: ask Flutterwave about a reward that was still on its way. Never sends anything. ----
   if (body.action === 'check') {
     if (!existing) return reply({ ok: true, status: null })
-    if (existing.status !== 'processing' || !existing.request_id) return reply({ ok: true, status: existing.status })
+    if (!AUTO_SEND || existing.status !== 'processing' || !existing.request_id) return reply({ ok: true, status: existing.status })
     return reply({ ok: true, status: await settleReward(existing.request_id, requery, mover(existing.id)) })
   }
 
@@ -202,7 +211,7 @@ async function handle(req: Request): Promise<Response> {
 
   // A data bundle is only accepted if Flutterwave lists it for this network at exactly the reward price.
   let bundle: Bundle | undefined
-  if (kind === 'data') {
+  if (kind === 'data' && AUTO_SEND) {
     let list: Bundle[]
     try {
       list = await bundles(network)
@@ -217,6 +226,7 @@ async function handle(req: Request): Promise<Response> {
   let claim: Claim
   if (existing) {
     if (existing.status === 'sent') return reply({ ok: true, status: 'sent', phone: maskPhone(phone) })
+    if (existing.status === 'processing' && !AUTO_SEND) return reply({ ok: true, status: 'processing', phone: maskPhone(phone) })
     if (existing.status === 'processing') return reply({ ok: true, status: await settleReward(existing.request_id, requery, mover(existing.id)), phone: maskPhone(phone) })
     // A claim that failed (or never started): the player may fix the number or switch and try again.
     const { error } = await db.from('reward_claims').update(details).eq('id', existing.id).in('status', ['pending', 'failed'])
@@ -237,6 +247,9 @@ async function handle(req: Request): Promise<Response> {
     if (error) throw error
     claim = created
   }
+
+  // Collect-only: the details are saved (above) and the claim stays "pending" for you to send by hand.
+  if (!AUTO_SEND) return reply({ ok: true, status: 'pending', phone: maskPhone(phone) })
 
   // Where to pay: the chosen bundle's own codes, or the network's airtime item.
   let target = bundle ? splitCode(bundle.code) : null

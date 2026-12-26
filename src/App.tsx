@@ -9,7 +9,7 @@ import DesktopOnly from './arcade/DesktopOnly'
 import SoundButton from './arcade/SoundButton'
 import { isTouchOnly } from './shared/touch'
 import PromoBanner from './arcade/PromoBanner'
-import { useHourlyPromo } from './shared/promo'
+import { EVENT, useHourlyPromo } from './shared/promo'
 
 export default function App() {
   useHourlyPromo()
@@ -66,6 +66,7 @@ function Screens() {
         onPlaySolo={(gameId) => navigate({ name: 'solo', gameId })}
         onPlayWithFriends={(gameId) => navigate({ name: 'room', gameId, roomCode: null })}
         onStartRoom={() => navigate({ name: 'room', roomCode: null })}
+        onJoinEvent={() => navigate({ name: 'room', roomCode: EVENT.roomCode })}
       />
     </>
   )

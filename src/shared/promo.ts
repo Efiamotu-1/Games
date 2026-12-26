@@ -8,6 +8,11 @@ export const EVENT = {
   /** How long after it starts the adverts carry on, for people arriving late. */
   runsForMs: 3 * 3_600_000,
   blurb: 'Play in a room with your friends and win the cash prize.',
+  /**
+   * The room everyone joins for it, made ahead of time so there is one link for all. It has a 1 in it, which the
+   * random room codes never do, so no ordinary room can ever take this code.
+   */
+  roomCode: 'BOX1',
 }
 
 const ZONE = 'Africa/Lagos'
@@ -20,6 +25,9 @@ const ROOM_EVERY_MS = 25 * 60_000
 const VISIBLE_MS = 20_000
 
 export const eventIsOn = (now = Date.now()) => now < EVENT.startsAt + EVENT.runsForMs
+
+/** The timer has run out: time to join the room. */
+export const eventHasStarted = (now = Date.now()) => now >= EVENT.startsAt
 
 // ---- What it says ----
 
