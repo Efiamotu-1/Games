@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 export type Route =
   | { name: 'home' }
   | { name: 'solo'; gameId: string }
+  /** The owner-only numbers page. */
+  | { name: 'owner' }
   /**
    * A room outlives any one game, so its address names only the room. `gameId` is just the game to start with when
    * creating a new room.
@@ -12,6 +14,8 @@ export type Route =
 function parseLocation(): Route {
   const path = window.location.pathname
   const params = new URLSearchParams(window.location.search)
+
+  if (/^\/owner\/?$/.test(path)) return { name: 'owner' }
 
   const soloMatch = path.match(/^\/play\/([^/]+)\/solo\/?$/)
   if (soloMatch) return { name: 'solo', gameId: soloMatch[1] }
@@ -30,6 +34,8 @@ function routeToUrl(route: Route): string {
   switch (route.name) {
     case 'home':
       return '/'
+    case 'owner':
+      return '/owner'
     case 'solo':
       return `/play/${route.gameId}/solo`
     case 'room':

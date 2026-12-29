@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import HomeScreen from './arcade/HomeScreen'
 import RoomScreen from './arcade/RoomScreen'
 import { GAMES, NO_MUSIC_GAMES, STAGE_GAMES } from './games/registry'
@@ -9,6 +9,8 @@ import DesktopOnly from './arcade/DesktopOnly'
 import SoundButton from './arcade/SoundButton'
 import { isTouchOnly } from './shared/touch'
 import { EVENT } from './shared/promo'
+import OwnerStats from './arcade/OwnerStats'
+import { trackVisit } from './shared/visits'
 
 export default function App() {
   return <Screens />
@@ -17,10 +19,19 @@ export default function App() {
 function Screens() {
   const { route, navigate } = useRouter()
 
+  // Counted once per visit, never on the owner's own stats page.
+  useEffect(() => {
+    if (route.name !== 'owner') trackVisit(route.name)
+    // Only the first page of a visit counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   function goHome() {
     leaveVoice()
     navigate({ name: 'home' })
   }
+
+  if (route.name === 'owner') return <OwnerStats onExit={goHome} />
 
   if (route.name === 'solo') {
     const game = GAMES.find((g) => g.id === route.gameId && !g.hidden)

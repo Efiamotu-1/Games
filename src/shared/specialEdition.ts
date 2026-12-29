@@ -98,6 +98,14 @@ export function savedPasscode(): string {
   }
 }
 
+export function rememberPasscode(passcode: string): void {
+  try {
+    localStorage.setItem(PASSCODE_KEY, passcode)
+  } catch {
+    // Not saved: the passcode is asked for again next time.
+  }
+}
+
 export function forgetPasscode(): void {
   try {
     localStorage.removeItem(PASSCODE_KEY)
@@ -106,7 +114,7 @@ export function forgetPasscode(): void {
   }
 }
 
-async function ask<T>(name: string, body: Record<string, unknown>): Promise<T> {
+export async function ask<T>(name: string, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body })
   // A refusal comes back as an error response with the reason in its body.
   const reason = (data as { error?: string } | null)?.error ?? (await readReason(error))

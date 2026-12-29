@@ -53,12 +53,25 @@ export function useRaceProgress(roomCode: string | null): RaceProgress[] {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'race_progress', filter: `room_code=eq.${code}` },
-        refresh,
+        (payload) => {
+          // Apply the changed row directly. Re-reading the whole room on every change meant every player's
+          // keystroke update made every other player run a query: with 18 players that is over a thousand a second.
+          const row = payload.new as Partial<RaceProgressRow>
+          if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && row.player_id) {
+            const next = fromRow(row as RaceProgressRow)
+            setProgress((all) => (all.some((p) => p.playerId === next.playerId) ? all.map((p) => (p.playerId === next.playerId ? next : p)) : [...all, next]))
+          } else {
+            refresh()
+          }
+        },
       )
       .subscribe()
+    // A slow re-read in case a change was missed.
+    const backstop = window.setInterval(refresh, 10000)
 
     return () => {
       cancelled = true
+      window.clearInterval(backstop)
       supabase.removeChannel(channel)
     }
   }, [roomCode])

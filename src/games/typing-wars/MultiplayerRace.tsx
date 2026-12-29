@@ -202,7 +202,9 @@ function RaceScreen({ room, selfId, onExit }: { room: Room; selfId: string; onEx
     const accuracyNow = value.length > 0 ? Math.round((correct / value.length) * 100) : 100
 
     const now = Date.now()
-    if (now - lastProgressSent.current > PROGRESS_THROTTLE_MS) {
+    // Every update is sent to everyone in the room, so the more players, the less often each one sends.
+    const throttle = Math.max(PROGRESS_THROTTLE_MS, room.players.length * 100)
+    if (now - lastProgressSent.current > throttle) {
       lastProgressSent.current = now
       updateRaceProgress(selfId, { charsTyped: value.length, wpm: wpmNow, accuracy: accuracyNow }).catch(() => {})
     }
