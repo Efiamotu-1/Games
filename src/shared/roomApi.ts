@@ -87,10 +87,25 @@ async function fetchRoom(code: string): Promise<Room | null> {
 }
 
 async function insertPlayer(row: PlayerRow) {
-  const { error } = await supabase.from('room_players').insert({ ...row, device_id: deviceId() })
+  let error = (await supabase.from('room_players').insert({ ...row, device_id: deviceId() })).error
   // The device_id column is missing until schema_ranking.sql has been run.
-  if (error?.message.includes('device_id')) return (await supabase.from('room_players').insert(row)).error
+  if (error?.message.includes('device_id')) error = (await supabase.from('room_players').insert(row)).error
+  if (!error) logJoin(row)
   return error
+}
+
+/**
+ * Keeps a lasting note that this player joined, because their room_players row is deleted when they leave. It only
+ * feeds the owner's numbers, so it never blocks or fails a join (it does nothing until schema_analytics.sql is run).
+ */
+function logJoin(row: PlayerRow): void {
+  void supabase
+    .from('room_joins')
+    .insert({ room_code: row.room_code, player_id: row.id, device_id: deviceId(), is_host: row.is_host })
+    .then(
+      () => {},
+      () => {},
+    )
 }
 
 /** Ties (or, with an empty email, unties) this player's points to an email. Only its scrambled code is sent. */

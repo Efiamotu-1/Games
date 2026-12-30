@@ -208,7 +208,7 @@ export default function OwnerStats({ onExit }: { onExit: () => void }) {
             <Mini label="Came back another day" value={stats.people.returning} />
           </div>
           <p className="mt-2 text-xs text-neutral-500">
-            Counts people still in a room when this was read. Players who have since left are not counted, so these three numbers only ever go down. Room sizes above use the most who played together.
+            Joins are kept for good from the day the join log was switched on. Before that, only people who were still in a room when it was read are counted, and older rooms may show smaller sizes than they really had.
           </p>
         </Panel>
 

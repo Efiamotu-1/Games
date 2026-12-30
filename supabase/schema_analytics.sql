@@ -26,6 +26,31 @@ alter table visits enable row level security;
 drop policy if exists "visits insert only" on visits;
 create policy "visits insert only" on visits for insert with check (true);
 
+-- Every time someone joins a room, one row is kept here for good. room_players loses a row the moment a player leaves,
+-- so on its own it can't say how big a room once was.
+create table if not exists room_joins (
+  id uuid primary key default gen_random_uuid(),
+  room_code text not null check (char_length(room_code) <= 12),
+  player_id text not null check (char_length(player_id) <= 64),
+  device_id text check (char_length(device_id) <= 64),
+  is_host boolean not null default false,
+  joined_at timestamptz not null default now()
+);
+
+create index if not exists room_joins_room_idx on room_joins(room_code);
+
+alter table room_joins enable row level security;
+drop policy if exists "room_joins insert only" on room_joins;
+create policy "room_joins insert only" on room_joins for insert with check (true);
+
+-- Everyone who has joined a room: the current players plus the permanent log. Only the owner function reads it.
+create or replace view all_joins with (security_invoker = true) as
+  select room_code, coalesce(device_id, id) as who, is_host, joined_at from room_players
+  union all
+  select room_code, coalesce(device_id, player_id) as who, is_host, joined_at from room_joins;
+revoke all on all_joins from public, anon, authenticated;
+grant select on all_joins to service_role;
+
 -- Everything the owner page shows, in one call. Only the owner-stats Edge Function (service role) may run it.
 create or replace function owner_stats(p_days int default 30)
 returns jsonb
@@ -52,7 +77,7 @@ declare
 begin
   select jsonb_build_object(
     'rooms', (select count(*) from rooms),
-    'players', (select count(distinct coalesce(device_id, id)) from room_players),
+    'players', (select count(distinct who) from all_joins),
     'games', (select count(*) from (select distinct room_code, session from game_results) g),
     'messages', (select count(*) from room_messages),
     'visits', (select count(*) from visits),
@@ -71,8 +96,8 @@ begin
     select (created_at at time zone 'Africa/Lagos')::date as day, count(*) as n from rooms group by 1
   ),
   p as (
-    select (joined_at at time zone 'Africa/Lagos')::date as day, count(distinct coalesce(device_id, id)) as n
-    from room_players group by 1
+    select (joined_at at time zone 'Africa/Lagos')::date as day, count(distinct who) as n
+    from all_joins group by 1
   ),
   g as (
     select (t at time zone 'Africa/Lagos')::date as day, count(*) as n
@@ -120,7 +145,7 @@ begin
   -- remembers how many played it (game_results.players), so a room's size is the larger of who is there now and the
   -- most who ever played a game in it.
   with cur as (
-    select room_code, count(distinct coalesce(device_id, id)) as n from room_players group by 1
+    select room_code, count(distinct who) as n from all_joins group by 1
   ),
   peak as (
     select room_code, max(players) as n from game_results group by 1
@@ -142,11 +167,11 @@ begin
   ) into room_sizes from s;
 
   select jsonb_build_object(
-    'hosts', (select count(distinct coalesce(device_id, id)) from room_players where is_host),
-    'joiners', (select count(distinct coalesce(device_id, id)) from room_players where not is_host),
+    'hosts', (select count(distinct who) from all_joins where is_host),
+    'joiners', (select count(distinct who) from all_joins where not is_host),
     'returning', (
       select count(*) from (
-        select coalesce(device_id, id) as who from room_players
+        select who from all_joins
         group by 1 having count(distinct (joined_at at time zone 'Africa/Lagos')::date) > 1
       ) t
     )
@@ -174,7 +199,7 @@ begin
   select coalesce(jsonb_agg(x order by x.created_at desc), '[]'::jsonb) into recent from (
     select r.code, r.game_id, r.status, r.created_at,
            greatest(
-             (select count(*) from room_players p where p.room_code = r.code),
+             (select count(distinct j.who) from all_joins j where j.room_code = r.code),
              coalesce((select max(g.players) from game_results g where g.room_code = r.code), 0)
            ) as players
     from rooms r order by r.created_at desc limit 12
