@@ -129,7 +129,6 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom,
       <footer className="mt-10 space-y-1 text-center text-xs text-neutral-500 sm:mt-16">
         <p>Open → Join → Play.</p>
         <p>
-          {BUILT_BY && <>Built by {BUILT_BY} · </>}
           <a href="/terms" className="underline hover:text-neutral-300">Terms</a> ·{' '}
           <a href="/privacy" className="underline hover:text-neutral-300">Privacy</a>
           {CONTACT && (
@@ -138,6 +137,7 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom,
             </>
           )}
         </p>
+        <p className="pt-2 text-neutral-600">© {new Date().getFullYear()} Party Arcade{BUILT_BY ? ` · ${BUILT_BY}` : ''}</p>
       </footer>
     </div>
   )

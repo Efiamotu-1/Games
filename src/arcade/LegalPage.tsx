@@ -100,7 +100,7 @@ export default function LegalPage({ kind, onExit }: { kind: LegalKind; onExit: (
           </>
         )}
         <p className="border-t border-neutral-800 pt-4 text-xs text-neutral-500">
-          Party Arcade{BUILT_BY ? `, built by ${BUILT_BY}` : ''}. Updated {LEGAL_UPDATED}.
+          © {new Date().getFullYear()} Party Arcade{BUILT_BY ? ` · ${BUILT_BY}` : ''} · Updated {LEGAL_UPDATED}
         </p>
       </div>
     </div>
