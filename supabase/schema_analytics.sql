@@ -116,8 +116,18 @@ begin
     select kind, count(distinct device_id) as visitors from visits group by 1
   ) x;
 
-  with s as (
+  -- A player who leaves a room is deleted from room_players, so a finished room soon looks empty. Each finished game
+  -- remembers how many played it (game_results.players), so a room's size is the larger of who is there now and the
+  -- most who ever played a game in it.
+  with cur as (
     select room_code, count(distinct coalesce(device_id, id)) as n from room_players group by 1
+  ),
+  peak as (
+    select room_code, max(players) as n from game_results group by 1
+  ),
+  s as (
+    select coalesce(c.room_code, k.room_code) as room_code, greatest(coalesce(c.n, 0), coalesce(k.n, 0)) as n
+    from cur c full join peak k on k.room_code = c.room_code
   )
   select jsonb_build_object(
     'average', coalesce(round(avg(n)::numeric, 1), 0),
@@ -163,7 +173,10 @@ begin
 
   select coalesce(jsonb_agg(x order by x.created_at desc), '[]'::jsonb) into recent from (
     select r.code, r.game_id, r.status, r.created_at,
-           (select count(*) from room_players p where p.room_code = r.code) as players
+           greatest(
+             (select count(*) from room_players p where p.room_code = r.code),
+             coalesce((select max(g.players) from game_results g where g.room_code = r.code), 0)
+           ) as players
     from rooms r order by r.created_at desc limit 12
   ) x;
 

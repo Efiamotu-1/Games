@@ -208,7 +208,7 @@ export default function OwnerStats({ onExit }: { onExit: () => void }) {
             <Mini label="Came back another day" value={stats.people.returning} />
           </div>
           <p className="mt-2 text-xs text-neutral-500">
-            Counts people who stayed in a room. A player who left before it started may be missing.
+            Counts people still in a room when this was read. Players who have since left are not counted, so these three numbers only ever go down. Room sizes above use the most who played together.
           </p>
         </Panel>
 
@@ -247,7 +247,7 @@ export default function OwnerStats({ onExit }: { onExit: () => void }) {
                   <span className="font-mono text-white">{r.code}</span> · {gameName(r.game_id)}
                 </span>
                 <span className="text-neutral-400">
-                  {r.players} {r.players === 1 ? 'player' : 'players'} · {r.status} · {when(r.created_at)}
+                  up to {r.players} {r.players === 1 ? 'player' : 'players'} · {r.status} · {when(r.created_at)}
                 </span>
               </li>
             ))}
