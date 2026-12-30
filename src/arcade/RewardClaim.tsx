@@ -119,7 +119,7 @@ export default function RewardClaim({ roomCode, self, edition }: { roomCode: str
           <button disabled={busy || !ready} className="w-full rounded-xl bg-sky-500 py-2.5 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-50">
             {busy ? 'Saving…' : `Claim my ${naira(amount)} ${what}`}
           </button>
-          <p className="text-[11px] text-neutral-400">One per player. Pick the network the number is on right now, or it may not arrive. We send it to you by hand, so it can take a little while. Your number is only used to send this.</p>
+          <p className="text-[11px] text-neutral-400">One per player. Pick the network the number is on right now, or it may not arrive. It is sent automatically, but can take a few minutes. Your number is only used to send this (<a href="/privacy" target="_blank" rel="noreferrer" className="underline">privacy</a>).</p>
         </form>
       )}
     </div>

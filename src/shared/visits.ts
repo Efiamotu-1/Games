@@ -18,6 +18,15 @@ function source(): string {
   return 'direct'
 }
 
+/** Link-preview fetchers, scanners and automated browsers: they open the page but are not people playing. */
+function looksAutomated(): boolean {
+  const ua = navigator.userAgent
+  return (
+    navigator.webdriver === true ||
+    /bot|crawl|spider|slurp|preview|headless|lighthouse|pagespeed|facebookexternalhit|whatsapp|telegram|vercel|uptime|monitor|curl|wget|python|node-fetch/i.test(ua)
+  )
+}
+
 /**
  * Notes that someone opened the app, once per browser session: which country and city (from Vercel, via /api/geo),
  * what kind of page, where they came from and whether they are on a phone. It never records an IP address, and it
@@ -26,6 +35,7 @@ function source(): string {
 export function trackVisit(kind: 'home' | 'room' | 'solo'): void {
   const host = window.location.hostname
   if (host === 'localhost' || host === '127.0.0.1') return
+  if (looksAutomated()) return
   try {
     if (sessionStorage.getItem(LOGGED_KEY)) return
     sessionStorage.setItem(LOGGED_KEY, '1')

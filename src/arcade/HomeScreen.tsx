@@ -1,6 +1,7 @@
 import { GAMES } from '../games/registry'
 import SoundButton from './SoundButton'
 import EventCountdown from './EventCountdown'
+import { BUILT_BY, CONTACT } from '../shared/legal'
 import { setTruthOrDareEnabled, useTruthOrDareEnabled } from '../shared/featureFlags'
 
 interface HomeScreenProps {
@@ -125,8 +126,18 @@ export default function HomeScreen({ onPlaySolo, onPlayWithFriends, onStartRoom,
         </div>
       </main>
 
-      <footer className="text-xs text-neutral-500 mt-10 sm:mt-16">
-        Open → Join → Play.
+      <footer className="mt-10 space-y-1 text-center text-xs text-neutral-500 sm:mt-16">
+        <p>Open → Join → Play.</p>
+        <p>
+          {BUILT_BY && <>Built by {BUILT_BY} · </>}
+          <a href="/terms" className="underline hover:text-neutral-300">Terms</a> ·{' '}
+          <a href="/privacy" className="underline hover:text-neutral-300">Privacy</a>
+          {CONTACT && (
+            <>
+              {' '}· <a href={`mailto:${CONTACT}`} className="underline hover:text-neutral-300">Contact</a>
+            </>
+          )}
+        </p>
       </footer>
     </div>
   )

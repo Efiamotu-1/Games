@@ -5,6 +5,8 @@ export type Route =
   | { name: 'solo'; gameId: string }
   /** The owner-only numbers page. */
   | { name: 'owner' }
+  /** The terms of use and the privacy note. */
+  | { name: 'legal'; page: 'terms' | 'privacy' }
   /**
    * A room outlives any one game, so its address names only the room. `gameId` is just the game to start with when
    * creating a new room.
@@ -16,6 +18,8 @@ function parseLocation(): Route {
   const params = new URLSearchParams(window.location.search)
 
   if (/^\/owner\/?$/.test(path)) return { name: 'owner' }
+  if (/^\/terms\/?$/.test(path)) return { name: 'legal', page: 'terms' }
+  if (/^\/privacy\/?$/.test(path)) return { name: 'legal', page: 'privacy' }
 
   const soloMatch = path.match(/^\/play\/([^/]+)\/solo\/?$/)
   if (soloMatch) return { name: 'solo', gameId: soloMatch[1] }
@@ -36,6 +40,8 @@ function routeToUrl(route: Route): string {
       return '/'
     case 'owner':
       return '/owner'
+    case 'legal':
+      return `/${route.page}`
     case 'solo':
       return `/play/${route.gameId}/solo`
     case 'room':

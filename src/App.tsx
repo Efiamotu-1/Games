@@ -10,6 +10,7 @@ import SoundButton from './arcade/SoundButton'
 import { isTouchOnly } from './shared/touch'
 import { EVENT } from './shared/promo'
 import OwnerStats from './arcade/OwnerStats'
+import LegalPage from './arcade/LegalPage'
 import { trackVisit } from './shared/visits'
 
 export default function App() {
@@ -21,7 +22,7 @@ function Screens() {
 
   // Counted once per visit, never on the owner's own stats page.
   useEffect(() => {
-    if (route.name !== 'owner') trackVisit(route.name)
+    if (route.name !== 'owner') trackVisit(route.name === 'room' || route.name === 'solo' ? route.name : 'home')
     // Only the first page of a visit counts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -32,6 +33,8 @@ function Screens() {
   }
 
   if (route.name === 'owner') return <OwnerStats onExit={goHome} />
+
+  if (route.name === 'legal') return <LegalPage kind={route.page} onExit={goHome} />
 
   if (route.name === 'solo') {
     const game = GAMES.find((g) => g.id === route.gameId && !g.hidden)
